@@ -5436,8 +5436,10 @@
     if (T.scene === 'deep') { stepDeep(T, dt); return; }
     if (T.scene === 'island') { stepIsland(T, dt, jump); return; }
   }
+  function ledgeY(L, x) { const P2 = L.pts; if (x <= P2[0][0]) return P2[0][1]; for (let i = 1; i < P2.length; i++) if (x <= P2[i][0]) { const a = P2[i - 1], b = P2[i]; return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0])); } return P2[P2.length - 1][1]; }
+  function stOnLedge(T, L, x, vx) { T.phase = 'ledge'; T.ledge = L; T.x = clamp(x, L.pts[0][0], L.pts[L.pts.length - 1][0]); T.y = ledgeY(L, T.x); T.vx = vx || 0; T.vy = 0; T.rot = 0; S.p.air = false; S.bur.pose = null; }
   function stEnterCave(T) {
-    storyScene(T, 'cave'); const Cv = T.cfg; T.x = Cv.hole[0]; T.y = Cv.hole[1]; T.vx = -T.cfg.penPx * 2.4; T.vy = -T.cfg.penPx * 2.2;   /* 굴 구멍에서 튀어나옴 */ T.phase = 'drop'; T.dir = -1; stFace(T, -1);
+    storyScene(T, 'cave'); const Cv = T.cfg; T.dir = -1; stFace(T, -1); stOnLedge(T, Cv.ledges.hole, Cv.arrive[0], -pxw(T, Cv.arrive[1]));   /* 굴 구멍 바닥에 도착 → 물 쪽으로 미끄러져 나옴 */
     S.bur.pose = 6; T.next = null; T.fadeTo = 0; stCam(T, T.x, T.y, true); storyArt('deep');   // 다음 장면 그림 미리
   }
   function stepCave(T, dt, jump) {
@@ -5447,15 +5449,18 @@
       if (T.y >= wy) { T.y = wy; T.phase = 'swim'; T.rot = 0; stSplash(T, T.x, wy, 18, 1); T.vx *= 0.4; log('caveSplash'); }
     } else if (T.phase === 'swim') {
       stSwim(T, dt, Cv.minX, Cv.maxX, wy);
+      { const mxs = readMove2D()[0]; if (T.x <= Cv.minX + 0.5 && mxs < -0.2) stOnLedge(T, Cv.ledges.mound, Cv.minX - 4, T.vx); else if (T.x >= Cv.maxX - 0.5 && mxs > 0.2) stOnLedge(T, Cv.ledges.hole, Cv.maxX + 4, T.vx); }   // 물가에 닿으면 올라섬
       if (jump) stJump(T, Cv.waterJump || 1.4);   // 물에서 튀어 올라 돌 위로
-      { const rk = Cv.rocks.find((r) => T.x > r[0] + Cv.penPx * 0.15 && T.x < r[1] - Cv.penPx * 0.15); if (rk) { const dy = Math.max(8, T.y - rk[2] + Cv.penPx * 0.2); T.vy = -Math.sqrt(2 * pxw(T, P.gravity) * dy); T.phase = 'air'; S.p.air = true; S.bur.pose = null; T.vx *= 0.5; } }   // 헤엄쳐 바위에 닿으면 기어 올라감
+      { const rk = T.phase === 'swim' && Cv.rocks.find((r) => !r[3] && T.x > r[0] + Cv.penPx * 0.15 && T.x < r[1] - Cv.penPx * 0.15); if (rk) { const dy = Math.max(8, T.y - rk[2] + Cv.penPx * 0.2); T.vy = -Math.sqrt(2 * pxw(T, P.gravity) * dy); T.phase = 'air'; S.p.air = true; S.bur.pose = null; T.vx *= 0.5; } }   // 헤엄쳐 바위에 닿으면 기어 올라감
       const my = readMove2D()[1]; if (T.phase === 'swim' && (slideHeld() || my > 0.45)) { /* 발바닥 버튼 꾹(또는 아래로) = 잠수 */ T.phase = 'under'; T.vy = pxw(T, 1.4); T.rot = 0; stSplash(T, T.x, wy, 8, 0.5); log('caveDive'); }   // 아래로 누르면 직접 잠수
     } else if (T.phase === 'air' || T.phase === 'rock') {
       if (T.phase === 'air') {
-        const y0 = T.y; T.vy += g * dt; T.y += T.vy * dt; T.x = clamp(T.x + T.vx * dt, Cv.minX, Cv.maxX); p.vz = -T.vy * penH() / Cv.penPx; p.air = true;
+        const y0 = T.y; T.vy += g * dt; T.y += T.vy * dt; T.x = clamp(T.x + T.vx * dt, Cv.airMin, Cv.airMax); p.vz = -T.vy * penH() / Cv.penPx; p.air = true;
         const [mx] = readMove2D(); T.vx += mx * pxw(T, P0.airForce) * dt; if (Math.abs(mx) > 0.05) stFace(T, mx);
         const rk = Cv.rocks.find((r) => T.x > r[0] && T.x < r[1] && y0 <= r[2] + 1 && T.y >= r[2] && T.vy > 0);
+        const lg = !rk && T.vy > 0 && Object.values(Cv.ledges).find((L) => T.x >= L.pts[0][0] && T.x <= L.pts[L.pts.length - 1][0] && T.y >= ledgeY(L, T.x));
         if (rk) { T.y = rk[2]; T.phase = 'rock'; T.rock = rk; p.air = false; p.landAt = S.time; T.vy = 0; buzz(6); }
+        else if (lg) { stOnLedge(T, lg, T.x, T.vx * 0.5); p.landAt = S.time; buzz(6); }
         else if (T.y >= wy + Cv.penPx * 0.16 && T.vy > 0) { T.phase = 'swim'; p.air = false; stSplash(T, T.x, wy, 12, 0.8); }
       } else {   // 돌 위: 해안과 같은 걷기
         const [mx] = readMove2D(), F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore);
@@ -5465,8 +5470,18 @@
         if (jump) stJump(T, 1);
         else if (T.x < T.rock[0] - 4 || T.x > T.rock[1] + 4) { T.phase = 'air'; T.vy = 0; }   // 가장자리 넘으면 물로
       }
+    } else if (T.phase === 'ledge') {   // 눈 비탈·굴 바닥: 해안처럼 걷기, 미끄러운 곳은 올라가면 주르륵 미끄러져 내려옴
+      const L = T.ledge, [mx] = readMove2D(), F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore), h = 2, sl = (ledgeY(L, T.x + h) - ledgeY(L, T.x - h)) / (2 * h), sinT = sl / Math.hypot(1, sl);
+      const slip = L.slip && T.x >= L.slip[0] && T.x <= L.slip[1], down = Math.sign(sl) || 0;
+      T.vx += mx * F * (slip ? L.grip : 1) * dt; if (slip || (Math.abs(mx) < 0.1 && Math.abs(sinT) > 0.25)) T.vx += down * pxw(T, L.slideAccel) * Math.abs(sinT) * dt;   // 비탈: 아래로 미끄러짐
+      T.vx *= Math.exp(-(slip ? L.fric : P.friction.shore) * dt); T.vx = clamp(T.vx, -MX * 1.8, MX * 1.8);
+      const x0 = L.pts[0][0], x1 = L.pts[L.pts.length - 1][0]; T.x = clamp(T.x + T.vx * dt, x0, x1); T.y = ledgeY(L, T.x);
+      if (Math.abs(mx) > 0.05) { p.inputAt = S.time; stFace(T, mx); } else if (Math.abs(T.vx) > 3) stFace(T, T.vx);
+      const sliding = Math.abs(T.vx) > MX * 0.7 && (slip || Math.abs(mx) < 0.1); S.bur.pose = sliding ? 7 : null; T.rot = sliding ? Math.atan(sl) * (T.dir < 0 ? 1 : -1) * 0 : 0; p.vx = Math.abs(T.vx) * penH() / Cv.penPx; p.vy = 0;
+      if (jump) stJump(T, 1);
+      else if ((L.water === 'left' && T.x <= x0 + 0.5 && T.vx <= 0) || (L.water === 'right' && T.x >= x1 - 0.5 && T.vx >= 0)) { T.phase = 'swim'; T.x = clamp(T.x, Cv.minX, Cv.maxX); stSplash(T, T.x, wy, 10, 0.7); }   // 물로 들어감
     } else if (T.phase === 'under') {   // 물속: 좌우·위아래 자유 (떠오르는 힘 + 물 저항). 왼쪽 아래 구멍에 들어가면 <3>
-      stUnderMove(T, dt, Cv, Cv.uMinX, Cv.maxX, wy + Cv.penPx * 0.05, Cv.floorY);
+      stUnderMove(T, dt, Cv, Cv.uMinX, Cv.uMaxX || Cv.maxX, wy + Cv.penPx * 0.05, Cv.floorY);
       if (T.y <= wy + Cv.penPx * 0.12 && T.vy < 0) { T.phase = 'swim'; T.rot = 0; T.vy = 0; stSplash(T, T.x, wy, 10, 0.6); }   // 수면으로 올라옴
       else if (T.x < Cv.exit[0] && T.y > Cv.exit[1]) { T.phase = 'hole'; T.t = 0; T.h0 = [T.x, T.y, T.sc, T.cx, T.cy]; log('caveHole'); }   // 구멍으로: 가까이 다가가며 어둠 속으로
     } else if (T.phase === 'hole') {
