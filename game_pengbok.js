@@ -5512,11 +5512,11 @@
   }
   function stEnterIsland(T) {
     storyFree('deep'); storyScene(T, 'island'); const I = T.cfg; T.x = I.emerge; T.y = I.water; T.vx = -pxw(T, 0.8); T.phase = 'swim'; stFace(T, -1); S.bur.pose = 6; T.rot = 0;
-    T.s = 0; T.v = 0; stPathLen(I.path); if (!T.art) { T.waitIsland = true; } else { stCam(T, T.x, T.y, true); stSplash(T, T.x, I.water, 20, 1.2); }
+    T.s = 0; T.v = 0; stPathLen(I.path); if (!T.art) { T.waitIsland = true; } else { stCam(T, T.x, T.y - (I.camLift ? I.camLift[0] : 0), true); stSplash(T, T.x, I.water, 20, 1.2); }
   }
   function stepIsland(T, dt, jump) {
     const I = T.cfg, p = S.p, P0 = P.penguin, wy = I.water;
-    if (!T.art) { T.art = storyArt('island'); if (T.art) { T.waitIsland = false; stCam(T, T.x, T.y, true); stSplash(T, T.x, wy, 20, 1.2); } return; }
+    if (!T.art) { T.art = storyArt('island'); if (T.art) { T.waitIsland = false; stCam(T, T.x, T.y - (I.camLift ? I.camLift[0] : 0), true); stSplash(T, T.x, wy, 20, 1.2); } return; }
     if (T.phase === 'swim') {
       stSwim(T, dt, I.shore, I.swimMax, wy);
       if (T.x <= I.shore + 0.5) { T.phase = 'walk'; T.s = 0; T.v = -0; S.bur.pose = null; p.landAt = S.time; log('islandLand'); }
@@ -5544,7 +5544,8 @@
       const sv = T.cam0; stCam(T, lerp(T.x, F.lookAt[0], e), lerp(T.y - I.penPx * 0.6, F.lookAt[1], e), true);
       T.credit = clamp((T.t - F.time - F.credits) / 1.5, 0, 1); stFx(T, dt, wy); return;
     }
-    stFx(T, dt, wy); stCam(T, T.x, T.y - I.penPx * 0.6, false, dt);
+    const lift = I.camLift ? I.camLift[0] * smooth(I.camLift[1], I.camLift[2], T.y) : 0;   // 벚나무 근처: 카메라를 올려 나무 위쪽까지
+    stFx(T, dt, wy); stCam(T, T.x, T.y - I.penPx * 0.6 - lift, false, dt);
   }
   // ── 그리기 ──
   function stDrawBg(T) {
