@@ -4891,7 +4891,38 @@
     if (!stuckImgs) stuckImgs = D.stuck.map((L) => { const im = new Image(); im.src = L.img; return im; });
     return stuckImgs.every((im) => im.complete && im.naturalWidth);
   }
-  function drawStuckSprite() {   // 구멍 타원 안에: 구멍 기울기로 돌리고, 구멍 크기에 맞추고, 타원 모양으로 부드럽게 오림 (엉덩이·발만 또렷, 머리 쪽은 구멍 어둠 속)
+  // 굴 크기 = 몸 크기인 자리에서 멈춤 (FA.stuck.fit): 몸 앞끝이 굴(사용자가 그린 굴 모양) 왼쪽 끝에. 몸은 밝게, 앞쪽 윤곽을 따라 얇은 테두리 그림자 + 안쪽으로 옅어지는 그늘 (사용자 그림 IMG_6480)
+  const stRimCv = document.createElement('canvas'), stRimG = stRimCv.getContext('2d');
+  function drawStuckFit() {
+    const B = S.bur, SS = FA.stuck, F = SS.fit, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = stuckImgs[fi];
+    const c = faScreen(F.fx, F.fy), c2 = faScreen(F.fx, F.fy + 100); if (c[2] < rig.near) return;
+    const sc = (c2[1] - c[1]) / 100, push = B.presses * SS.pushPx * sc, ang = F.deg * Math.PI / 180;
+    const PA = C.PENGUIN_ART, bq = window.PENGUIN_ART && window.PENGUIN_ART.frames[PA.pose.belly].parts.find((q) => q.kind === 'body'), u = B.u || penScale(camSpace(S.p.x, S.p.y, S.p.z)[1]);
+    const hp = bq ? bq.h * PA.scale * u * (SS.bodyK || 1) : 60 * sc, wp = hp * L.w / L.h;   // 진입 직전 펭귄(엎드린 몸) 크기 그대로
+    const R = Math.ceil(wp * 1.25 + hp), size = Math.max(4, Math.ceil(R * 2 * DPR)); fitCv(stuckCv, size, size); fitCv(stRimCv, size, size);
+    const G = stuckG; G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, size, size);
+    G.setTransform(DPR, 0, 0, DPR, R * DPR, R * DPR); G.rotate(ang); G.imageSmoothingEnabled = true;
+    G.drawImage(im, -push, -hp / 2 + F.dy * hp, wp, hp);   // 앞끝(머리 쪽) = 기준점 (탭마다 조금씩 더 밀려 들어감)
+    const shk = B.phase === 'stuck' && SS.around ? smooth(0, SS.around.fadeIn, B.t) : 1, col = F.color.join(',');
+    G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(6,7,14,${SS.shade * shk})`; G.fillRect(-R, -R, R * 2, R * 2);   // 밤: 전체를 살짝
+    // 앞쪽 윤곽을 따라: 실루엣 − (뒤로 d 만큼 민 실루엣) = 앞 가장자리 초승달. 폭을 바꿔 겹치면 가장자리에서 진하고 안쪽으로 옅어짐
+    const T = stRimG, dir = [Math.cos(ang) * DPR, Math.sin(ang) * DPR];
+    const crescent = (d) => { T.setTransform(1, 0, 0, 1, 0, 0); T.globalCompositeOperation = 'source-over'; T.globalAlpha = 1; T.clearRect(0, 0, size, size); T.drawImage(stuckCv, 0, 0);
+      T.globalCompositeOperation = 'source-in'; T.fillStyle = `rgb(${col})`; T.fillRect(0, 0, size, size); T.globalCompositeOperation = 'destination-out'; T.drawImage(stuckCv, dir[0] * d, dir[1] * d); };
+    G.save(); G.setTransform(1, 0, 0, 1, 0, 0);
+    const n = F.band.steps, ai = 1 - Math.pow(1 - F.band.alpha * shk, 1 / n);
+    for (let i = 0; i < n; i++) { crescent(F.band.width * hp * (1 - i / n)); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); }
+    // 굴 테두리 선: 몸 앞 윤곽 바로 안쪽의 얇고 또렷한 어두운 선
+    crescent(F.rim.width * hp); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = F.rim.alpha * shk; G.drawImage(stRimCv, 0, 0); G.restore();
+    let k = 1, al = 1; if (B.phase === 'pop') { const uu = clamp(B.t / BUR.popTime, 0, 1); k = 1 - 0.7 * uu * uu; al = 1 - smooth(0.3, 1, uu); }
+    const sh = burShake(hp * 1.6);
+    if (SS.around) { const AR = SS.around, Ho = SS.hole, ch = faScreen(Ho.cx, Ho.cy), A = Ho.a * sc, Bm = Ho.b * sc, ka = (B.phase === 'pop' ? al : 1) * smooth(0, AR.fadeIn, B.t + (B.phase === 'pop' ? 9 : 0)), rx = A / 2 * AR.rx, ry = Bm / 2 * AR.ry;   // 박힌 자리 둘레 어둠
+      if (ka > 0.01) { ctx.save(); ctx.translate(ch[0], ch[1]); ctx.rotate(Ho.deg * Math.PI / 180); ctx.scale(1, ry / rx); const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx); rg.addColorStop(0, `rgba(2,2,5,${AR.alpha * ka})`); rg.addColorStop(0.55, `rgba(2,2,5,${AR.alpha * 0.6 * ka})`); rg.addColorStop(1, 'rgba(2,2,5,0)'); ctx.fillStyle = rg; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore(); } }
+    ctx.save(); ctx.globalAlpha = al; ctx.translate(c[0] + (sh ? sh[0] : 0), c[1] + (sh ? sh[1] : 0)); if (sh) ctx.rotate(sh[2] * 0.4); ctx.scale(k, k);
+    ctx.drawImage(stuckCv, 0, 0, size, size, -R, -R, R * 2, R * 2); ctx.restore(); ctx.globalAlpha = 1;
+  }
+  function drawStuckSprite() {
+    if (FA.stuck.fit) { drawStuckFit(); return; }   // 구멍 타원 안에: 구멍 기울기로 돌리고, 구멍 크기에 맞추고, 타원 모양으로 부드럽게 오림 (엉덩이·발만 또렷, 머리 쪽은 구멍 어둠 속)
     const B = S.bur, SS = FA.stuck, Ho = SS.hole, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = stuckImgs[fi];   // 탭마다 · 앞뒤 입력 동안엔 두 장(바둥 그림)을 번갈아 → 퍼덕
     const c = faScreen(Ho.cx, Ho.cy), c2 = faScreen(Ho.cx, Ho.cy + 100); if (c[2] < rig.near) return;
     const sc = (c2[1] - c[1]) / 100, A = Ho.a * sc, Bm = Ho.b * sc, push = B.presses * SS.pushPx * sc;
@@ -5092,8 +5123,8 @@
       return;
     }
     if (B.phase === 'enter') {   // 머리 → 날개 → 배 순서로 뿌리 뒤로 들어가다 통통한 배에서 딱
-      const k = clamp(B.t / E.time, 0, 1), e = k * k * (3 - 2 * k);   // 구멍 중심으로 부드럽게 (충돌·비탈 밀림 없이)
-      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, Math.min(1, e * 1.6))); p.z -= (E.endDrop || 0) * e * e; p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * (1 - k) * 1.2; p.vy = 0; p.sliding = true;
+      const k = clamp(B.t / E.time, 0, 1), e = E.ease === 'out' ? 1 - Math.pow(1 - k, E.easePow || 2) : k * k * (3 - 2 * k);   // ease 'out': 슈웅 미끄러져 오다 굴 크기 = 몸 크기인 자리에서 감속해 멈춤
+      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, E.zLinear ? e : Math.min(1, e * 1.6))); p.z -= (E.endDrop || 0) * e * e; p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * (1 - k) * 1.2; p.vy = 0; p.sliding = true;
       if (k >= 1) { B.phase = 'stuck'; B.t = 0; B.armed = false; B.shake = 1.3; B.u = penScale(camSpace(p.x, p.y, p.z)[1]); buzz(BUR.buzz.stuck); burDirt(6); log('burrowStuck'); }
       return;
     }
