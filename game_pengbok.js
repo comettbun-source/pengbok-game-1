@@ -4719,7 +4719,7 @@
     dropItems(items);
     burrowItems(items, pd);
     if (S.bur && (S.bur.phase === 'stuck' || S.bur.phase === 'pop') && stuckReady()) items.push({ d: pd, draw: drawStuckSprite });   // 끼인 펭귄 그림
-    else if (!(S.bur && S.bur.hidePen)) items.push({ d: pd, draw: drawPenguin });
+    else if (!(S.bur && S.bur.hidePen)) items.push({ d: pd, draw: S.bur ? drawPenguinRimClip : drawPenguin });
     items.sort((a, b) => b.d - a.d);
     // 먼 것 → 안개 층 → 가까운 것 (펭귄·가까운 빙하는 선명하게)
     let fogged = false;
@@ -4893,6 +4893,18 @@
   }
   // 굴 크기 = 몸 크기인 자리에서 멈춤 (FA.stuck.fit): 몸 앞끝이 굴(사용자가 그린 굴 모양) 왼쪽 끝에. 몸은 밝게, 앞쪽 윤곽을 따라 얇은 테두리 그림자 + 안쪽으로 옅어지는 그늘 (사용자 그림 IMG_6480)
   const stRimCv = document.createElement('canvas'), stRimG = stRimCv.getContext('2d'), stIsCv = document.createElement('canvas'), stIsG = stIsCv.getContext('2d');
+  // 미끄러져 들어오는 동안(enter): 굴 테두리 선을 넘은 머리는 굴 속이라 안 보이게 (끼인 그림과 같은 선)
+  function drawPenguinRimClip() {
+    const B = S.bur, F = FA && FA.stuck && FA.stuck.fit;
+    if (!F || !F.headK || !B || !(B.phase === 'enter' || B.phase === 'trip') || !forestArt()) { drawPenguin(); return; }
+    const c = faScreen(F.fx, F.fy); if (c[2] < rig.near) { drawPenguin(); return; }
+    const PA = C.PENGUIN_ART, bq = window.PENGUIN_ART && window.PENGUIN_ART.frames[PA.pose.belly].parts.find((q) => q.kind === 'body'), u = penScale(camSpace(S.p.x, S.p.y, S.p.z)[1]);
+    const hp = bq ? bq.h * PA.scale * u * (FA.stuck.bodyK || 1) : 40, xr = F.headK * hp, bl = (F.bulge || 0) * hp, BIG = (W + H) * 2, ang = F.deg * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang);
+    const P = (x, y) => [c[0] + x * ca - y * sa, c[1] + x * sa + y * ca];
+    ctx.save(); ctx.beginPath(); let q = P(xr, -BIG); ctx.moveTo(q[0], q[1]); q = P(BIG, -BIG); ctx.lineTo(q[0], q[1]); q = P(BIG, BIG); ctx.lineTo(q[0], q[1]); q = P(xr, BIG); ctx.lineTo(q[0], q[1]);
+    q = P(xr, hp); ctx.lineTo(q[0], q[1]); const k0 = P(xr - bl, 0), k1 = P(xr, -hp); ctx.quadraticCurveTo(k0[0], k0[1], k1[0], k1[1]); ctx.closePath(); ctx.clip();
+    try { drawPenguin(); } finally { ctx.restore(); }
+  }
   function drawStuckFit() {
     const B = S.bur, SS = FA.stuck, F = SS.fit, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = stuckImgs[fi];
     const c = faScreen(F.fx, F.fy), c2 = faScreen(F.fx, F.fy + 100); if (c[2] < rig.near) return;
@@ -4903,6 +4915,8 @@
     const G = stuckG; G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, size, size);
     G.setTransform(DPR, 0, 0, DPR, R * DPR, R * DPR); G.rotate(ang); G.imageSmoothingEnabled = true;
     G.drawImage(im, -push, -hp / 2 + F.dy * hp, wp, hp);   // 앞끝(머리 쪽) = 기준점 (탭마다 조금씩 더 밀려 들어감)
+    if (F.headK) { const xr = F.headK * hp, bl = (F.bulge || 0) * hp, BIG = R * 4; G.globalCompositeOperation = 'destination-out'; G.beginPath();   // 굴 테두리 선 왼쪽(머리)은 굴 속: 안 보임
+      G.moveTo(-BIG, -BIG); G.lineTo(xr, -BIG); G.lineTo(xr, -hp); G.quadraticCurveTo(xr - bl, 0, xr, hp); G.lineTo(xr, BIG); G.lineTo(-BIG, BIG); G.closePath(); G.fillStyle = '#000'; G.fill(); G.globalCompositeOperation = 'source-over'; }
     const shk = B.phase === 'stuck' && SS.around ? smooth(0, SS.around.fadeIn, B.t) : 1, col = F.color.join(',');
     G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(6,7,14,${SS.shade * shk})`; G.fillRect(-R, -R, R * 2, R * 2);   // 밤: 전체를 살짝
     // 앞쪽 윤곽을 따라: 실루엣 − (뒤로 d 만큼 민 실루엣) = 앞 가장자리 초승달. 폭을 바꿔 겹치면 가장자리에서 진하고 안쪽으로 옅어짐
