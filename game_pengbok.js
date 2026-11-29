@@ -461,6 +461,7 @@
     // pitch ≤ 0 이어도 tan·나눗셈은 그대로 성립. 다만 카메라가 수면 아래로 내려가지 않게 최소 높이를 둠
     const back = D * cp + V * sp, up = Math.max(K.minCamHeight || 0, D * sp - V * cp);
     rig.cx = cam.x - rig.F[0] * back; rig.cy = cam.y - rig.F[1] * back; rig.cz = cam.z + up;
+    { const B = S.bur, AT = BUR && BUR.autoTrip; if (B && AT && B.phase === 'trip' && B.t < AT.fallTime + 0.15) { const k = 1 - B.t / (AT.fallTime + 0.15), t = S.time; rig.cx += Math.sin(t * 53) * AT.shake * k; rig.cz += Math.sin(t * 41 + 1) * AT.shake * k; } }   // 넘어질 때 아주 약한 흔들림
     rig.horizon = rig.cy0 - rig.f * Math.tan(phi);
   }
   // 카메라 좌표: [오른쪽, 깊이, 위]
@@ -4076,7 +4077,7 @@
       } }
     const climbClip = false;   // 기어오르는 동안: 빙하 윗면 선 위로만 그림 (옆면을 뚫고 올라오는 것처럼 보이지 않게)
     ctx.save(); if (climbClip) { const ty = project(p.x, p.y, p.z)[1] + 1; ctx.beginPath(); ctx.rect(-W, -H, W * 3, ty + H); ctx.clip(); }
-    ctx.translate(sx, sy); { const bo = burShake(u); if (bo) { ctx.translate(bo[0], bo[1]); ctx.rotate(bo[2]); } } drawPenguinFigure(ctx, u, v, 'above', cut); ctx.restore();
+    ctx.translate(sx, sy); { const bo = burShake(u); if (bo) { ctx.translate(bo[0], bo[1]); ctx.rotate(bo[2]); } const tr = tripTilt(); if (tr) ctx.rotate(tr); } drawPenguinFigure(ctx, u, v, 'above', cut); ctx.restore();
     if (cut && p.depth === 'deep') waterlineArc(cut, sx, sy, true);
     ringHalf(true);
   }
@@ -4740,7 +4741,7 @@
   // a = 굴 입구에서 섬 안쪽으로 거리 (+ = 굴 안), h = 땅 위 높이. 화면은 옆보기라 a 가 커질수록 화면 왼쪽
   const BUR = C.BURROW;
   const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {} };   // 진동 (지원 기기만)
-  const BUR_LOCK = { enter: 1, stuck: 1, pop: 1, zoom: 1, dark: 1 }, BUR_CAM = { stuck: 1, pop: 1, zoom: 1, dark: 1 };
+  const BUR_LOCK = { trip: 1, enter: 1, stuck: 1, pop: 1, zoom: 1, dark: 1 }, BUR_CAM = { stuck: 1, pop: 1, zoom: 1, dark: 1 };
   const burLocked = () => !!(S.bur && (BUR_LOCK[S.bur.phase] || S.bur.under));
   const burCamLocked = () => !!(S.bur && BUR_CAM[S.bur.phase]);
   function setupBurrow() {
@@ -5017,8 +5018,20 @@
       if (p.mode !== 'island') return;
       const a = penA(), J = BUR.jumpIn, toward = B.side * p.vx;
       if (a > -BUR.arrive && B.pawT < 0) { B.pawT = S.time; log('burrowArrive'); }   // 입구 도착: 발바닥 버튼 한 번 은은하게
+      const AT = BUR.autoTrip;
+      if (AT && AT.enabled) {   // 자동 넘어짐: 입구 trigger 안에서 굴 쪽으로 걸어가면 delay 뒤 발이 뿌리에 걸려 엎어짐 (수동 진입보다 먼저)
+        if (B.tripPend != null) {
+          if (a < -AT.cancelDist) { B.tripPend = null; log('burrowTripCancel'); }
+          else if ((B.tripPend -= dt) <= 0) {
+            B.tripPend = null; B.phase = 'trip'; B.t = 0; B.a0 = a; B.y0 = p.y; B.z0 = clamp((p.z - terrainBaseAt(p.x, p.y)) / (B.pitZ || 1), 0, 1);
+            B.v0 = Math.max(Math.hypot(p.vx, p.vy) * AT.slideMul, AT.slideMin);
+            p.air = false; p.vz = 0; p.vx = 0; p.vy = 0; p.belly = false; p.bellyT = null; p.sliding = false; p.face = Math.atan2(0, B.side); buzz(BUR.buzz.trip || 20); log('burrowTrip');
+            return;
+          }
+        } else if (!p.air && a > -AT.trigger && a < 0.3 && toward >= AT.minApproach) { B.tripPend = AT.delay; log('burrowTripArm'); }
+      }
       // 굴은 땅보다 높은 곳: 앞으로 뛰며 점프하거나 슬라이딩으로 날아오면 → 저절로 슬라이딩 자세로 굴에 뽁 박힘
-      if (a > -J.reach && a < 0.3 && (p.sliding || (p.air && p.slideJump))) {   // 굴 근처에서 슬라이딩(또는 슬라이딩 점프)하면 저절로 쓱 미끄러져 들어감
+      if (B.tripPend == null && a > -J.reach && a < 0.3 && (p.sliding || (p.air && p.slideJump))) {   // 굴 근처에서 슬라이딩(또는 슬라이딩 점프)하면 저절로 쓱 미끄러져 들어감
         B.phase = 'enter'; B.t = 0; B.a0 = a; B.y0 = p.y; B.z0 = clamp((p.z - terrainBaseAt(p.x, p.y)) / (B.pitZ || 1), 0, 1);
         p.air = false; p.vz = 0; p.vx = 0; p.vy = 0; p.belly = false; p.bellyT = null; p.sliding = true; p.face = Math.atan2(0, B.side); log('burrowEnter');
         return;
@@ -5030,6 +5043,14 @@
         p.vx -= B.side * Hl.back * (0.4 + pen) * dt; if (B.side * p.vx > 0 && pen >= Hl.max) p.vx = 0;
         p.z = terrainBaseAt(p.x, p.y) + pen * Hl.rise;
       }
+      return;
+    }
+    if (B.phase === 'trip') {   // 넘어짐(fallTime: 제자리에서 진행 방향으로 기울어 엎어짐) → 배로 미끄러짐(slideTime: 감속하며 stuckA 까지) → 끼임
+      const AT = BUR.autoTrip, tf = B.t - AT.fallTime;
+      if (tf < 0) { setPenA(B.a0, B.z0 || 0); p.vx = 0; p.vy = 0; p.sliding = false; return; }
+      p.sliding = true; const D = Math.max(1e-3, E.stuckA - B.a0), n = clamp(B.v0 * AT.slideTime / D, 1.2, 4), k = clamp(tf / AT.slideTime, 0, 1), e = 1 - Math.pow(1 - k, n);   // 처음 속도 ≈ v0 (닿지 못하면 닿을 만큼), 감속
+      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, Math.min(1, e * 1.6))); p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * n * D / AT.slideTime * Math.pow(1 - k, n - 1); p.vy = 0;
+      if (k >= 1) { B.phase = 'stuck'; B.t = 0; B.armed = false; B.shake = 1.3; B.u = penScale(camSpace(p.x, p.y, p.z)[1]); buzz(BUR.buzz.stuck); burDirt(6); log('burrowStuck'); }
       return;
     }
     if (B.phase === 'enter') {   // 머리 → 날개 → 배 순서로 뿌리 뒤로 들어가다 통통한 배에서 딱
@@ -5060,6 +5081,11 @@
     if (B.phase === 'stuck') g = Math.max(g, (B.presses ? 0.45 : 0.6) + (B.presses ? 0.3 : 0.4) * Math.sin(S.time * Math.PI * 2 * 2.2));
     const tp = S.time - B.pressT; if (tp >= 0 && tp < 0.5) g = Math.max(g, 1 - tp / 0.5);
     return clamp(g, 0, 1);
+  }
+  function tripTilt() {   // 자동 넘어짐: 발(그림 기준점)을 축으로 진행 방향(화면)으로 tiltDeg 까지 기울며 엎어짐
+    const B = S.bur, AT = BUR.autoTrip; if (!B || B.phase !== 'trip' || !AT || B.t >= AT.fallTime) return 0;
+    const k = clamp(B.t / AT.fallTime, 0, 1), dir = Math.sign(project(burX(1), B.hy, 0)[0] - project(burX(0), B.hy, 0)[0]) || -1;
+    return dir * deg(AT.tiltDeg) * k * k;   // 처음엔 천천히, 점점 빨리 (걸려 넘어지듯)
   }
   function burShake(u) {   // 끼어 몸부림: 펭귄 그림 흔들림 (x, y, 각도)
     const B = S.bur; if (!B || B.under || B.shake <= 0) return null;
