@@ -470,8 +470,8 @@ const PHYSICS = {
   gravity: 22.7,              // 일반 점프: 높이 0.5 · 체공 0.42초 → g = 8h/T²
   penguin: {
     mass: 1,
-    moveForce: { ice: 3.5, shore: 5.5, water: 9 },  // 링 입력이 주는 힘 (빙하·흙은 작게 → 천천히 가속)
-    maxSpeed: { ice: 2.2, shore: 1.2, water: 2.4 },  // 흙(해안)은 물·빙하의 약 50%, 물 = 깊은 물 헤엄
+    moveForce: { ice: 3.5, shore: 7.15, water: 9 },  // 링 입력이 주는 힘. shore 5.5→7.15 (걷기 +30%, 가속 시간은 그대로)
+    maxSpeed: { ice: 2.2, shore: 1.56, water: 2.4 },  // 섬 걷기 1.2→1.56 (+30%). 빙하·물은 그대로
     airForce: 3,
   },
   friction: { ice: 0.56, shore: 4.5, water: 3.2 },  // 걷기·수영 감쇠 (1/초). 빙하는 미끌미끌(이전의 40%), 흙은 뻑뻑
