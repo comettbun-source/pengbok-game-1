@@ -4898,7 +4898,7 @@
   function holeHull() {
     const F = FA.stuck.fit, H2 = F.hole2, c = faScreen(H2.cx, H2.cy), c2 = faScreen(H2.cx, H2.cy + 100); if (c[2] < rig.near) return null;
     const sc = (c2[1] - c[1]) / 100, a = H2.a * sc / 2, b = H2.b * sc / 2, r = H2.deg * Math.PI / 180, ang = deg(F.tilt || 0), dx = -Math.cos(ang), dy = -Math.sin(ang), Lg = (W + H) * 2, pts = [];
-    const ell = []; for (let i = 0; i < 48; i++) { const t = i / 48 * Math.PI * 2, x = c[0] + a * Math.cos(t) * Math.cos(r) - b * Math.sin(t) * Math.sin(r), y = c[1] + a * Math.cos(t) * Math.sin(r) + b * Math.sin(t) * Math.cos(r); ell.push([x, y]); pts.push([x, y], [x + dx * Lg, y + dy * Lg]); }
+    const ell = []; for (let i = 0; i < 48; i++) { const t = i / 48 * Math.PI * 2, x = c[0] + a * Math.cos(t) * Math.cos(r) - b * Math.sin(t) * Math.sin(r), y = c[1] + a * Math.cos(t) * Math.sin(r) + b * Math.sin(t) * Math.cos(r); ell.push([x, y]); pts.push([x, y], [x + dx * Lg, y + dy * Lg]); if (H2.down) { const da = (H2.down === true ? 35 : H2.down) * Math.PI / 180; pts.push([x - Math.sin(da) * Lg, y + Math.cos(da) * Lg]); } }   // down: 입구 앞 테두리 아래(컵 벽)로 간 부분도 가림
     pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]); const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]), lo = [], up = [];
     for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
     for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
@@ -4960,7 +4960,7 @@
       for (let i = 0; i < n; i++) { const d = F.band.width * hp * Math.pow(1 - i / n, F.band.curve || 1);
         T.setTransform(1, 0, 0, 1, 0, 0); T.globalCompositeOperation = 'source-over'; T.globalAlpha = 1; T.clearRect(0, 0, size, size); T.setTransform(DPR, 0, 0, DPR, R * DPR, R * DPR);
         T.fillStyle = `rgb(${col})`; hullPath(T, hullB, c[0] + ex * d, c[1] + ey * d); T.fill('evenodd');
-        if (hullB.ell) { T.globalCompositeOperation = 'destination-in'; T.beginPath(); hullB.ell.forEach((p, j) => (j ? T.lineTo(p[0] - c[0], p[1] - c[1]) : T.moveTo(p[0] - c[0], p[1] - c[1]))); T.closePath(); T.fill(); T.globalCompositeOperation = 'source-over'; }   // 입구 타원 안에서만 (날개 밑으로 지나가는 선 없게)
+        if (hullB.ell) { const H2 = F.hole2, hc = faScreen(H2.cx, H2.cy), ks = H2.shadeClip || 1; T.globalCompositeOperation = 'destination-in'; T.beginPath(); hullB.ell.forEach((p, j) => { const x = hc[0] + (p[0] - hc[0]) * ks - c[0], y = hc[1] + (p[1] - hc[1]) * ks - c[1]; j ? T.lineTo(x, y) : T.moveTo(x, y); }); T.closePath(); T.fill(); T.globalCompositeOperation = 'source-over'; }   // 입구 타원 안에서만 (날개 밑으로 지나가는 선 없게)
         T.setTransform(1, 0, 0, 1, 0, 0);
         G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); } }
     else for (let i = 0; i < n; i++) { crescent(F.band.width * hp * Math.pow(1 - i / n, F.band.curve || 1)); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); }
@@ -5176,7 +5176,7 @@
     }
     if (B.phase === 'enter') {   // 머리 → 날개 → 배 순서로 뿌리 뒤로 들어가다 통통한 배에서 딱
       const k = clamp(B.t / E.time, 0, 1), e = E.ease === 'out' ? 1 - Math.pow(1 - k, E.easePow || 2) : k * k * (3 - 2 * k);   // ease 'out': 슈웅 미끄러져 오다 굴 크기 = 몸 크기인 자리에서 감속해 멈춤
-      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, E.zLinear ? e : Math.min(1, e * 1.6))); p.z -= (E.endDrop || 0) * e * e; p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * (1 - k) * 1.2; p.vy = 0; p.sliding = true;
+      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, E.zLinear ? e : Math.min(1, e * 1.6))); p.z -= (E.endDrop || 0) * e * e; if (E.arc) p.z += E.arc * Math.sin(Math.PI * Math.min(1, e));   // arc: 굴보다 높이 떠올랐다가 위에서 아래로 들어감 p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * (1 - k) * 1.2; p.vy = 0; p.sliding = true;
       if (k >= 1) { B.phase = 'stuck'; B.t = 0; B.armed = false; B.shake = 1.3; B.u = penScale(camSpace(p.x, p.y, p.z)[1]); buzz(BUR.buzz.stuck); burDirt(6); log('burrowStuck'); }
       return;
     }
@@ -5207,7 +5207,7 @@
   }
   function tripTilt() {   // 자동 넘어짐: 발(그림 기준점)을 축으로 진행 방향(화면)으로 tiltDeg 까지 기울며 엎어짐
     const B = S.bur, AT = BUR.autoTrip, HF = FA && FA.stuck && FA.stuck.fit;
-    if (B && B.phase === 'enter' && HF && HF.hole2 && forestArt()) return deg(HF.tilt || 0) * enterEase(clamp(B.t / BUR.enter.time, 0, 1));   // 굴로 들어갈 때: 머리를 굴 쪽으로 숙임
+    if (B && B.phase === 'enter' && HF && HF.hole2 && forestArt()) { const e = enterEase(clamp(B.t / BUR.enter.time, 0, 1)), E = BUR.enter; return deg(HF.tilt || 0) * (E.arc ? smooth(E.tiltFrom ?? 0.35, 1, e) : e); }   // 떠오른 뒤 내려가는 동안 머리를 숙임   // 굴로 들어갈 때: 머리를 굴 쪽으로 숙임
     if (!B || B.phase !== 'trip' || !AT || B.t >= AT.fallTime) return 0;
     const k = clamp(B.t / AT.fallTime, 0, 1), dir = Math.sign(project(burX(1), B.hy, 0)[0] - project(burX(0), B.hy, 0)[0]) || -1;
     return dir * deg(AT.tiltDeg) * k * k;   // 처음엔 천천히, 점점 빨리 (걸려 넘어지듯)
