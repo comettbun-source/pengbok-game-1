@@ -929,7 +929,7 @@ const FOREST_ART = {
   // 밤빛: 채도 · 밝기 · 감마 · 푸른 밤색으로 섞는 정도 (원화는 밝은 낮 그림 → 지금 장면에 맞게)
   // 그림 판 뒤(먼 숲·하늘·산): 멀리 있는 것처럼 흐리게(축소 배율, 작을수록 흐림) + 밤 안개로 옅게
   behind: null,   /* 그림 뒤 흐림 끔 (예: { blur: 0.1, haze: 0.4, hazeColor: [16, 22, 34] }) */
-  stuck: { hole: { cx: 1411, cy: 1886, a: 123, b: 60, deg: 14 }, fill: 1.25, out: 1.12, drop: 0.05, maskA: 1.18, maskB: 1.45, fade: 0.45, pushPx: 3, shade: 0.42, shadeHole: 0.7 },   /* shade: 전체 어둡게 · shadeHole: 구멍 쪽 더 어둡게 */   // 끼인 펭귄: 그림 속 구멍 타원(원본 px: 중심·길이·높이·기울기) 안에 · fill 몸 높이/구멍 높이 · out 엉덩이가 구멍 끝을 넘는 정도 · mask 오리는 타원 크기 · fade 머리 쪽 어둠
+  stuck: { hole: { cx: 1411, cy: 1886, a: 123, b: 60, deg: 14 }, fill: 1.25, out: 1.12, drop: 0.05, maskA: 1.18, maskB: 1.45, fade: 0.45, pushPx: 3, shade: 0.5, shadeHole: 0.7, outBody: 0.5, hideIn: [-0.6, 0.45], waist: 0.6, edge: 0.9, around: { alpha: 0.72, rx: 1.7, ry: 2.4, fadeIn: 0.25 } },   /* outBody: 몸 길이 중 구멍 밖으로 나온 비율 · hideIn: 구멍 반길이 단위로 이 구간에서 몸이 구멍 어둠 속으로 사라짐 · waist: 구멍 테두리(허리) 접촉 그늘 · edge: 오림 가장자리 단단함(1 에 가까울수록 또렷) · around: 박힌 자리 둘레 어둠(구멍 a·b 배율) */   /* shade: 전체 어둡게 · shadeHole: 구멍 쪽 더 어둡게 */   // 끼인 펭귄: 그림 속 구멍 타원(원본 px: 중심·길이·높이·기울기) 안에 · fill 몸 높이/구멍 높이 · out 엉덩이가 구멍 끝을 넘는 정도 · mask 오리는 타원 크기 · fade 머리 쪽 어둠
   edgeCover: { color: [7, 9, 13], fade: 0.08 },   // 그림 안쪽 끝 너머를 숲 어둠 색으로 덮음 (fade: 경계 부드러움, 화면 폭 비율). 배경은 빌드에서 가로 4타일 (texScale 축소 없음)
   nearFogKeep: 0.1,
   removeAllTrees: true,       // 원래 3D 나무·덤불은 모두 없앰 (그림 숲만)
@@ -962,6 +962,8 @@ const BURROW = {
   // 굴 앞에서 자동으로 넘어져 배로 미끄러지다 박힘 (B). 켜면 수동 진입(슬라이딩·점프)보다 먼저, 끄면 지금 방식 그대로
   autoTrip: {
     enabled: true,
+    mode: 'slide',            // 'slide': 근처에 오면 슬라이딩 버튼을 누른 것처럼 바로 미끄러져 들어감 · 'trip': 걸려 넘어진 뒤 배로 미끄러짐
+    slideDelay: 0,            // slide 모드 발동 지연 (초)
     trigger: 2.2,             // 굴 입구에서 이 거리 안
     minApproach: 0.3,         // 굴 쪽으로 가는 속도가 이 이상일 때만 (서 있거나 뒤로 가면 안 걸림)
     delay: 0.2,               // 발동까지 지연 (초)
@@ -972,7 +974,7 @@ const BURROW = {
     tiltDeg: 70,              // 엎어질 때 최대 기울기
     shake: 0.01,              // 넘어질 때 카메라 흔들림 진폭 (월드, 아주 약하게)
   },
-  enter: { reach: 1.3, minSpeed: 0.25, time: 0.75, stuckA: 0.42 },   // stuckA: 끼었을 때 펭귄 발 기준점 위치 (입구에서 안쪽으로)
+  enter: { reach: 1.3, minSpeed: 0.25, time: 0.75, stuckA: 0.18, endDrop: 0.25 },   /* stuckA 0.42 → 0.18 · endDrop: 진입 끝에서 이만큼 내려앉음 → 끼인 그림(엉덩이가 구멍 밖, 구멍 높이)과 위치가 이어짐 */   // stuckA: 끼었을 때 펭귄 발 기준점 위치 (입구에서 안쪽으로)
   dirt: false,                // 입구 흙 부스러기 (끔)
   taps: 5,                    // 끼인 뒤 발바닥 버튼을 새로 누른 횟수 → 이 수가 되면 뽁 (시간 제한 없음, 끼일 때 누르고 있던 입력은 안 셈)
   tapPush: 0.02,              // 누를 때마다 조금씩 더 들어감

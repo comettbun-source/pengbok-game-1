@@ -4900,19 +4900,25 @@
     const R = Math.ceil(Math.max(A, wp) * 1.6), size = Math.max(4, Math.ceil(R * 2 * DPR)); fitCv(stuckCv, size, size);
     const G = stuckG; G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, size, size);
     G.setTransform(DPR, 0, 0, DPR, R * DPR, R * DPR); G.rotate(Ho.deg * Math.PI / 180); G.imageSmoothingEnabled = true;
-    const rearX = A / 2 * SS.out - push; G.drawImage(im, rearX - wp, -hp / 2 + Bm * SS.drop, wp, hp);   // 엉덩이 끝 = 구멍 오른쪽(아래) 끝 근처
+    const rearX = SS.outBody != null ? A / 2 + wp * SS.outBody - push : A / 2 * SS.out - push; G.drawImage(im, rearX - wp, -hp / 2 + Bm * SS.drop, wp, hp);   // 몸의 outBody 만큼이 구멍 오른쪽 테두리 밖으로 (머리·앞몸은 구멍 속)
     // 구멍 모양으로 오림 (가장자리 부드럽게, 엉덩이가 살짝 튀어나올 만큼 넉넉히)
     const mA = Math.max(A * SS.maskA, wp * 1.05), mB = Math.max(Bm * SS.maskB, hp * 1.1), mx = rearX - wp / 2;   // 오리는 타원: 구멍보다 작지 않게, 펭귄 몸을 다 담게
     G.globalCompositeOperation = 'destination-in'; G.save(); G.translate(mx, Bm * SS.drop); G.scale(1, mB / mA); const rr = mA / 2;
-    const eg = G.createRadialGradient(0, 0, rr * 0.75, 0, 0, rr); eg.addColorStop(0, 'rgba(0,0,0,1)'); eg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = eg; G.fillRect(-rr, -rr, rr * 2, rr * 2); G.restore();
+    const eg = G.createRadialGradient(0, 0, rr * (SS.edge || 0.75), 0, 0, rr); eg.addColorStop(0, 'rgba(0,0,0,1)'); eg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = eg; G.fillRect(-rr, -rr, rr * 2, rr * 2); G.restore();
     // 머리 쪽(구멍 안쪽)은 어둠 속으로
-    G.globalCompositeOperation = 'destination-out'; const hx0 = rearX - wp, lg = G.createLinearGradient(hx0, 0, hx0 + wp * SS.fade, 0); lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = lg; G.fillRect(-R, -R, hx0 + wp * SS.fade + R, R * 2);   // 머리 쪽 → 구멍 어둠
+    G.globalCompositeOperation = 'destination-out';
+    if (SS.hideIn) { const x0 = SS.hideIn[0] * A / 2, x1 = SS.hideIn[1] * A / 2, lg = G.createLinearGradient(x0, 0, x1, 0); lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = lg; G.fillRect(-R, -R, x1 + R, R * 2); }   // 구멍 안쪽 몸 → 그림 속 구멍 어둠으로 사라짐
+    else { const hx0 = rearX - wp, lg = G.createLinearGradient(hx0, 0, hx0 + wp * SS.fade, 0); lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = lg; G.fillRect(-R, -R, hx0 + wp * SS.fade + R, R * 2); }   // 머리 쪽 → 구멍 어둠
     // 검은 명암: 전체를 어둡게 + 구멍 쪽(머리·위)으로 더 어둡게 (밤 굴 속)
-    G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(6,7,14,${SS.shade})`; G.fillRect(-R, -R, R * 2, R * 2);
-    const dg = G.createLinearGradient(-A / 2, -Bm / 2, A / 2, Bm / 2); dg.addColorStop(0, `rgba(3,3,8,${SS.shadeHole})`); dg.addColorStop(0.65, 'rgba(3,3,8,0)'); G.fillStyle = dg; G.fillRect(-R, -R, R * 2, R * 2);
+    const shk = B.phase === 'stuck' && SS.around ? smooth(0, SS.around.fadeIn, B.t) : 1;   // 끼는 순간 하얀 몸이 구멍 그늘로 0.25초에 걸쳐 어두워짐
+    G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(6,7,14,${SS.shade * shk})`; G.fillRect(-R, -R, R * 2, R * 2);
+    const dg = G.createLinearGradient(-A / 2, -Bm / 2, A / 2, Bm / 2); dg.addColorStop(0, `rgba(3,3,8,${SS.shadeHole * shk})`); dg.addColorStop(0.65, 'rgba(3,3,8,0)'); G.fillStyle = dg; G.fillRect(-R, -R, R * 2, R * 2);
+    if (SS.waist) { const wx = A / 2, ww = Math.max(4, wp * 0.35), wg = G.createLinearGradient(wx - ww * 0.4, 0, wx + ww, 0); wg.addColorStop(0, `rgba(2,2,6,${SS.waist * shk})`); wg.addColorStop(1, 'rgba(2,2,6,0)'); G.fillStyle = wg; G.fillRect(-R, -R, R * 2, R * 2); }   // 구멍 테두리에 닿은 허리: 접촉 그늘 (벽에 박힌 느낌)
     G.globalCompositeOperation = 'source-over';
     let k = 1, al = 1; if (B.phase === 'pop') { const u = clamp(B.t / BUR.popTime, 0, 1); k = 1 - 0.7 * u * u; al = 1 - smooth(0.3, 1, u); }
     const sh = burShake(hp * 1.6);
+    if (SS.around) { const AR = SS.around, ka = (B.phase === 'pop' ? al : 1) * smooth(0, AR.fadeIn, B.t + (B.phase === 'pop' ? 9 : 0)), rx = A / 2 * AR.rx, ry = Bm / 2 * AR.ry;   // 박힌 자리 둘레 어둠 (구멍 속 그늘이 둘레로 번짐)
+      if (ka > 0.01) { ctx.save(); ctx.translate(c[0], c[1]); ctx.rotate(Ho.deg * Math.PI / 180); ctx.scale(1, ry / rx); const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx); rg.addColorStop(0, `rgba(2,2,5,${AR.alpha * ka})`); rg.addColorStop(0.55, `rgba(2,2,5,${AR.alpha * 0.6 * ka})`); rg.addColorStop(1, 'rgba(2,2,5,0)'); ctx.fillStyle = rg; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore(); } }
     ctx.save(); ctx.globalAlpha = al; ctx.translate(c[0] + (sh ? sh[0] : 0), c[1] + (sh ? sh[1] : 0)); if (sh) ctx.rotate(sh[2] * 0.4); ctx.scale(k, k);
     ctx.drawImage(stuckCv, 0, 0, size, size, -R, -R, R * 2, R * 2); ctx.restore(); ctx.globalAlpha = 1;
   }
@@ -5023,12 +5029,15 @@
         if (B.tripPend != null) {
           if (a < -AT.cancelDist) { B.tripPend = null; log('burrowTripCancel'); }
           else if ((B.tripPend -= dt) <= 0) {
-            B.tripPend = null; B.phase = 'trip'; B.t = 0; B.a0 = a; B.y0 = p.y; B.z0 = clamp((p.z - terrainBaseAt(p.x, p.y)) / (B.pitZ || 1), 0, 1);
+            B.tripPend = null; B.phase = AT.mode === 'slide' ? 'enter' : 'trip'; B.t = 0; if (AT.mode === 'slide') p.sliding = true; B.a0 = a; B.y0 = p.y; B.z0 = clamp((p.z - terrainBaseAt(p.x, p.y)) / (B.pitZ || 1), 0, 1);
             B.v0 = Math.max(Math.hypot(p.vx, p.vy) * AT.slideMul, AT.slideMin);
             p.air = false; p.vz = 0; p.vx = 0; p.vy = 0; p.belly = false; p.bellyT = null; p.sliding = false; p.face = Math.atan2(0, B.side); buzz(BUR.buzz.trip || 20); log('burrowTrip');
             return;
           }
-        } else if (!p.air && a > -AT.trigger && a < 0.3 && toward >= AT.minApproach) { B.tripPend = AT.delay; log('burrowTripArm'); }
+        } else if (!p.air && a > -AT.trigger && a < 0.3 && toward >= AT.minApproach) {
+          if (AT.mode === 'slide' && !(AT.slideDelay > 0)) { B.phase = 'enter'; B.t = 0; B.a0 = a; B.y0 = p.y; B.z0 = clamp((p.z - terrainBaseAt(p.x, p.y)) / (B.pitZ || 1), 0, 1);   // 슬라이딩 버튼을 누른 것처럼 바로 쓱 (수동 진입과 같은 흐름)
+            p.air = false; p.vz = 0; p.vx = 0; p.vy = 0; p.belly = false; p.bellyT = null; p.sliding = true; p.face = Math.atan2(0, B.side); log('burrowAutoSlide'); return; }
+          B.tripPend = AT.mode === 'slide' ? AT.slideDelay : AT.delay; log('burrowTripArm'); }
       }
       // 굴은 땅보다 높은 곳: 앞으로 뛰며 점프하거나 슬라이딩으로 날아오면 → 저절로 슬라이딩 자세로 굴에 뽁 박힘
       if (B.tripPend == null && a > -J.reach && a < 0.3 && (p.sliding || (p.air && p.slideJump))) {   // 굴 근처에서 슬라이딩(또는 슬라이딩 점프)하면 저절로 쓱 미끄러져 들어감
@@ -5049,19 +5058,19 @@
       const AT = BUR.autoTrip, tf = B.t - AT.fallTime;
       if (tf < 0) { setPenA(B.a0, B.z0 || 0); p.vx = 0; p.vy = 0; p.sliding = false; return; }
       p.sliding = true; const D = Math.max(1e-3, E.stuckA - B.a0), n = clamp(B.v0 * AT.slideTime / D, 1.2, 4), k = clamp(tf / AT.slideTime, 0, 1), e = 1 - Math.pow(1 - k, n);   // 처음 속도 ≈ v0 (닿지 못하면 닿을 만큼), 감속
-      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, Math.min(1, e * 1.6))); p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * n * D / AT.slideTime * Math.pow(1 - k, n - 1); p.vy = 0;
+      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, Math.min(1, e * 1.6))); p.z -= (E.endDrop || 0) * e * e; p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * n * D / AT.slideTime * Math.pow(1 - k, n - 1); p.vy = 0;
       if (k >= 1) { B.phase = 'stuck'; B.t = 0; B.armed = false; B.shake = 1.3; B.u = penScale(camSpace(p.x, p.y, p.z)[1]); buzz(BUR.buzz.stuck); burDirt(6); log('burrowStuck'); }
       return;
     }
     if (B.phase === 'enter') {   // 머리 → 날개 → 배 순서로 뿌리 뒤로 들어가다 통통한 배에서 딱
       const k = clamp(B.t / E.time, 0, 1), e = k * k * (3 - 2 * k);   // 구멍 중심으로 부드럽게 (충돌·비탈 밀림 없이)
-      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, Math.min(1, e * 1.6))); p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * (1 - k) * 1.2; p.vy = 0; p.sliding = true;
+      setPenA(lerp(B.a0, E.stuckA, e), lerp(B.z0 || 0, 1, Math.min(1, e * 1.6))); p.z -= (E.endDrop || 0) * e * e; p.y = lerp(B.y0, B.hy + 0.04, e); p.vx = B.side * (1 - k) * 1.2; p.vy = 0; p.sliding = true;
       if (k >= 1) { B.phase = 'stuck'; B.t = 0; B.armed = false; B.shake = 1.3; B.u = penScale(camSpace(p.x, p.y, p.z)[1]); buzz(BUR.buzz.stuck); burDirt(6); log('burrowStuck'); }
       return;
     }
     if (B.phase === 'stuck') {
       if (!B.armed && !actionHeld()) B.armed = true;   // 들어올 때 누르고 있던 입력은 안 셈: 손을 뗀 뒤부터
-      setPenA(E.stuckA + B.presses * BUR.tapPush + B.push * 0.05); p.vx = 0; p.vy = 0; p.sliding = true;
+      setPenA(E.stuckA + B.presses * BUR.tapPush + B.push * 0.05); p.z -= E.endDrop || 0; p.vx = 0; p.vy = 0; p.sliding = true;
       return;
     }
     if (B.phase === 'pop') {   // 뽁: 남은 엉덩이·발끝까지 쏙
