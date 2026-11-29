@@ -794,7 +794,7 @@ const BAKE = {
 // ── 밤이 내려앉음 (A): 섬에 다가갈수록 하늘·바다·수평선 안개띠·원경 산이 그림 숲 속 연기색으로 (그림 숲·반딧불이·빙하·펭귄 색은 그대로) ──
 const NIGHT_FALL = {
   enabled: true,
-  from: 60, to: 4,            // 해안선까지 거리: from 에서 시작 → to 에서 완전히 목표색 (smoothstep)
+  from: 30, to: 4,            // 해안선까지 거리: from 에서 시작 → to 에서 완전히 목표색 (smoothstep). 60 → 30: 바다 한가운데(출발 지점 약 38)는 예전 남색 하늘 그대로
   time: 7,                    // 한 번에 끝까지 바뀌는 데 걸리는 최소 시간 (초). 눈치채지 못하게 천천히
   starBoost: 1.3,             // 하늘이 다 어두워졌을 때 별 alpha 배율 (하늘이 비어 보이지 않게)
   ratio: 1,                   // k=1 에서 목표색 비율 (1 = 완전히 수렴)
@@ -929,7 +929,7 @@ const FOREST_ART = {
   // 밤빛: 채도 · 밝기 · 감마 · 푸른 밤색으로 섞는 정도 (원화는 밝은 낮 그림 → 지금 장면에 맞게)
   // 그림 판 뒤(먼 숲·하늘·산): 멀리 있는 것처럼 흐리게(축소 배율, 작을수록 흐림) + 밤 안개로 옅게
   behind: null,   /* 그림 뒤 흐림 끔 (예: { blur: 0.1, haze: 0.4, hazeColor: [16, 22, 34] }) */
-  stuck: { hole: { cx: 1411, cy: 1886, a: 123, b: 60, deg: 14 }, fill: 1.25, out: 1.12, drop: 0.05, maskA: 1.18, maskB: 1.45, fade: 0.45, pushPx: 3, shade: 0.28, shadeHole: 0.45, outBody: 0.5, hideIn: [-0.6, 0.45], waist: 0, edge: 0.92, cut: { at: 0.6, bulge: 0.2, tilt: 0.12, shadow: { width: 0.13, alpha: 0.85, steps: 12 }, color: [4, 4, 9] }, around: { alpha: 0.72, rx: 1.7, ry: 2.4, fadeIn: 0.25 } },   /* cut: 구멍 테두리에서 몸을 또렷하게 자름(at: 구멍 반길이 단위 위치 · bulge: 왼쪽으로 둥근 정도 · tilt: 위쪽이 오른쪽으로 기운 정도, 몸 높이 단위) + 잘린 가장자리 안쪽 좁은 그늘 띠(shadow: 폭(몸 높이 비율)·가장자리 진하기·겹 수 → 가장자리에서 안쪽으로 매끄럽게 옅어짐) · outBody: 몸 길이 중 구멍 밖으로 나온 비율 · hideIn: 구멍 반길이 단위로 이 구간에서 몸이 구멍 어둠 속으로 사라짐 · waist: 구멍 테두리(허리) 접촉 그늘 · edge: 오림 가장자리 단단함(1 에 가까울수록 또렷) · around: 박힌 자리 둘레 어둠(구멍 a·b 배율) */   /* shade: 전체 어둡게 · shadeHole: 구멍 쪽 더 어둡게 */   // 끼인 펭귄: 그림 속 구멍 타원(원본 px: 중심·길이·높이·기울기) 안에 · fill 몸 높이/구멍 높이 · out 엉덩이가 구멍 끝을 넘는 정도 · mask 오리는 타원 크기 · fade 머리 쪽 어둠
+  stuck: { hole: { cx: 1411, cy: 1886, a: 123, b: 60, deg: 14 }, fill: 1.25, out: 1.12, drop: 0.05, maskA: 1.18, maskB: 1.45, fade: 0.45, pushPx: 3, shade: 0.28, shadeHole: 0.45, outBody: 0.5, hideIn: [-0.6, 0.45], waist: 0, edge: 0.92, cut: { at: 0.6, bulge: 0.2, tilt: 0.12, shadow: { width: 0.13, alpha: 0.85, steps: 12 }, color: [4, 4, 9] }, cutEllipse: { cx: 1484, cy: 1894, a: 292, b: 170, deg: 8, keepRight: 0.35, arc: [1.25, 0.45], shadow: { width: 0.16, alpha: 0.88, steps: 12 }, taper: { start: 0.12, top: 0.3 }, color: [4, 4, 9] }, flap: { hz: 7, deg: 55, in: 10, out: 5, pivot: [-0.02, -0.3], size: 1 }, around: { alpha: 0.72, rx: 1.7, ry: 2.4, fadeIn: 0.25 } },   /* cutEllipse: 굴 모양 타원(원본 px 중심·지름·기울기, 사용자 그림 IMG_6474) — 몸은 타원 왼쪽 바깥을 잘라냄, 그림자는 타원 테두리 arc(×π, 위왼쪽 → 왼끝 → 아래) 따라 안쪽 초승달(아래쪽 굵게, 위쪽 top 배율로 가늘게). 있으면 cut 대신 씀 · flap: 끼어 있을 때 앞·뒤 입력이면 날개 파닥(초당 hz, 최대 deg°, in/out 켜지고 꺼지는 빠르기, pivot 몸 길이·높이 비율, 엎드린 자세 원화의 날개) · cut: 구멍 테두리에서 몸을 또렷하게 자름(at: 구멍 반길이 단위 위치 · bulge: 왼쪽으로 둥근 정도 · tilt: 위쪽이 오른쪽으로 기운 정도, 몸 높이 단위) + 잘린 가장자리 안쪽 좁은 그늘 띠(shadow: 폭(몸 높이 비율)·가장자리 진하기·겹 수 → 가장자리에서 안쪽으로 매끄럽게 옅어짐) · outBody: 몸 길이 중 구멍 밖으로 나온 비율 · hideIn: 구멍 반길이 단위로 이 구간에서 몸이 구멍 어둠 속으로 사라짐 · waist: 구멍 테두리(허리) 접촉 그늘 · edge: 오림 가장자리 단단함(1 에 가까울수록 또렷) · around: 박힌 자리 둘레 어둠(구멍 a·b 배율) */   /* shade: 전체 어둡게 · shadeHole: 구멍 쪽 더 어둡게 */   // 끼인 펭귄: 그림 속 구멍 타원(원본 px: 중심·길이·높이·기울기) 안에 · fill 몸 높이/구멍 높이 · out 엉덩이가 구멍 끝을 넘는 정도 · mask 오리는 타원 크기 · fade 머리 쪽 어둠
   edgeCover: { color: [7, 9, 13], fade: 0.08 },   // 그림 안쪽 끝 너머를 숲 어둠 색으로 덮음 (fade: 경계 부드러움, 화면 폭 비율). 배경은 빌드에서 가로 4타일 (texScale 축소 없음)
   nearFogKeep: 0.1,
   removeAllTrees: true,       // 원래 3D 나무·덤불은 모두 없앰 (그림 숲만)
