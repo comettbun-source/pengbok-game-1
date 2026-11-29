@@ -993,7 +993,7 @@ window.CONFIG = {
   WATER_SIM,
 
   ui: {
-    resetFont: 'Gowun Batang',   // '처음으로' 글꼴: 'Gowun Batang'(고운바탕) / 'Song Myung'(붓글씨 느낌)
+    resetFont: 'Gowun Batang',   // '처음으로' 글꼴: 기존 고운바탕 (13.5px · 자간 0.22em · 은은한 빛)
     resetBtn: { holdToReset: 0, fadeOut: 0.4, fadeIn: 0.6, idleAfter: 3 },   // holdToReset: 0 = 바로, 초 > 0 이면 그만큼 꾹 눌러야 (링이 차오름) · 검게 페이드아웃 · 페이드인 · 무입력 옅어짐(초)
     // 왼쪽 아래 이동 링. inset = 화면 가장자리 ~ 링 바깥선 간격(엄지 하나 정도)
     ring: {

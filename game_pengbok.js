@@ -787,9 +787,9 @@
   (() => {
     const btn = document.getElementById('reset'), fade = document.getElementById('fade'), RB = Object.assign({ holdToReset: 0, fadeOut: 0.4, fadeIn: 0.6, idleAfter: 3 }, C.ui.resetBtn || {});
     const font = C.ui.resetFont || 'Gowun Batang';
-    btn.style.fontFamily = `'${font}', 'Nanum Myeongjo', 'Noto Serif KR', 'Batang', serif`;
+    btn.style.fontFamily = `'${font}', 'Nanum Myeongjo', serif`;   // 기존 글꼴 그대로 (고운바탕)
     const ready = () => btn.classList.add('ready');
-    try { (document.fonts && document.fonts.load ? document.fonts.load(`15px '${font}'`, '처음으로') : Promise.resolve()).then(ready, ready); } catch (_) { ready(); }
+    try { (document.fonts && document.fonts.load ? document.fonts.load(`13.5px '${font}'`, '처음으로') : Promise.resolve()).then(ready, ready); } catch (_) { ready(); }
     setTimeout(ready, 1500);   // 폰트가 늦거나 못 받아도 보이게
     // 3초 무입력 → 옅게 (값이 바뀔 때만 DOM 갱신)
     let lastIn = performance.now(), idle = false;
