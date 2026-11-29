@@ -4888,8 +4888,25 @@
   let stuckImgs = null; const ceMaskCv = document.createElement('canvas'), ceMaskG = ceMaskCv.getContext('2d');
   function stuckReady() {
     const D = window.FOREST_ART; if (!FA || !FA.stuck || !D || !D.stuck) return false;
-    if (!stuckImgs) stuckImgs = D.stuck.map((L) => { const im = new Image(); im.src = L.img; return im; });
-    return stuckImgs.every((im) => im.complete && im.naturalWidth);
+    if (!stuckImgs) stuckImgs = D.stuck.map((L) => { const im = new Image(); im.src = L.img; if (im.decode) im.decode().catch(() => {}); return im; });
+    if (!stuckImgs.every((im) => im.complete && im.naturalWidth)) return false;
+    if (!stuckImgs.clean) stuckImgs.clean = stuckImgs.map((im) => cleanStuck(im, FA.stuck.cleanPx ?? 3));   // 가장자리 부스러기(날개 밑 뾰족 자국) 정리본
+    return true;
+  }
+  function cleanStuck(im, r) {   // 알파 열림(침식 r → 팽창 r): 몸 윤곽보다 작은 점·가는 가시는 지우고 몸 모양은 그대로
+    const w = im.naturalWidth, h = im.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    if (!(r > 0)) return c;
+    try {
+      const id = g.getImageData(0, 0, w, h), d = id.data, n = w * h, m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = d[i * 4 + 3] > 96 ? 1 : 0;
+      const pass = (src, keep) => { const t = new Uint8Array(n), o = new Uint8Array(n);   // 가로 → 세로 (사각 창)
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = keep; for (let k = -r; k <= r; k++) { const xx = x + k; const q = xx < 0 || xx >= w ? 0 : src[y * w + xx]; if (q !== keep) { v = 1 - keep; break; } } t[y * w + x] = v; }
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = keep; for (let k = -r; k <= r; k++) { const yy = y + k; const q = yy < 0 || yy >= h ? 0 : t[yy * w + x]; if (q !== keep) { v = 1 - keep; break; } } o[y * w + x] = v; }
+        return o; };
+      const op = pass(pass(m, 1), 0);   // 침식(1 이 모두 1 이어야) → 팽창(0 이 하나라도 1 이면)
+      for (let i = 0; i < n; i++) if (!op[i]) d[i * 4 + 3] = 0;
+      g.putImageData(id, 0, 0);
+    } catch (_) {}
+    return c;
   }
   // 굴 크기 = 몸 크기인 자리에서 멈춤 (FA.stuck.fit): 몸 앞끝이 굴(사용자가 그린 굴 모양) 왼쪽 끝에. 몸은 밝게, 앞쪽 윤곽을 따라 얇은 테두리 그림자 + 안쪽으로 옅어지는 그늘 (사용자 그림 IMG_6480)
   const stRimCv = document.createElement('canvas'), stRimG = stRimCv.getContext('2d'), stIsCv = document.createElement('canvas'), stIsG = stIsCv.getContext('2d');
@@ -4912,10 +4929,9 @@
     const B = S.bur, F = FA && FA.stuck && FA.stuck.fit;
     if (F && F.hole2 && B && (B.phase === 'enter' || B.phase === 'trip') && forestArt()) {   // 둥근 굴 입구: 펭귄을 오프스크린에 그려 굴 속 영역을 지우고 얹음
       const hull = holeHull(); if (!hull) { drawPenguin(); return; }
-      fitCv(frCv, canvas.width, canvas.height); frG.setTransform(1, 0, 0, 1, 0, 0); frG.globalCompositeOperation = 'source-over'; frG.globalAlpha = 1; frG.clearRect(0, 0, frCv.width, frCv.height); frG.setTransform(DPR, 0, 0, DPR, 0, 0);
-      const keep = ctx; ctx = frG; try { drawPenguin(); } finally { ctx = keep; }
-      frG.setTransform(DPR, 0, 0, DPR, 0, 0); frG.globalCompositeOperation = 'destination-out'; frG.fillStyle = '#000'; hullPath(frG, hull, 0, 0); frG.fill('evenodd'); frG.globalCompositeOperation = 'source-over';
-      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(frCv, 0, 0); ctx.restore(); return;
+      ctx.save(); ctx.beginPath(); ctx.rect(-W, -H, W * 3, H * 3); hull.forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();   // 화면 전체 − (굴 속 − 입구 타원) 만 보이게 (오프스크린 없이 잘라 가볍게)
+      if (hull.ell && !F.hideOpening) { hull.ell.forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
+      ctx.clip('evenodd'); try { drawPenguin(); } finally { ctx.restore(); } return;
     }
     if (!F || !F.headK || !B || !(B.phase === 'enter' || B.phase === 'trip') || !forestArt()) { drawPenguin(); return; }
     const c = faScreen(F.fx, F.fy); if (c[2] < rig.near) { drawPenguin(); return; }
@@ -4927,7 +4943,7 @@
     try { drawPenguin(); } finally { ctx.restore(); }
   }
   function drawStuckFit() {
-    const B = S.bur, SS = FA.stuck, F = SS.fit, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = stuckImgs[fi];
+    const B = S.bur, SS = FA.stuck, F = SS.fit, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = (stuckImgs.clean || stuckImgs)[fi];
     const c = faScreen(F.fx, F.fy), c2 = faScreen(F.fx, F.fy + 100); if (c[2] < rig.near) return;
     const sc = (c2[1] - c[1]) / 100, push = (SS.holdPushPx != null ? (B.phase === 'stuck' && (actionHeld() || B.flapOn) ? SS.holdPushPx : 0) : B.presses * SS.pushPx) * sc, ang = F.hole2 ? deg(F.artTilt ?? F.tilt ?? 0) : F.deg * Math.PI / 180;
     const PA = C.PENGUIN_ART, bq = window.PENGUIN_ART && window.PENGUIN_ART.frames[PA.pose.belly].parts.find((q) => q.kind === 'body'), u = B.u || penScale(camSpace(S.p.x, S.p.y, S.p.z)[1]);
@@ -4975,7 +4991,7 @@
   }
   function drawStuckSprite() {
     if (FA.stuck.fit) { drawStuckFit(); return; }   // 구멍 타원 안에: 구멍 기울기로 돌리고, 구멍 크기에 맞추고, 타원 모양으로 부드럽게 오림 (엉덩이·발만 또렷, 머리 쪽은 구멍 어둠 속)
-    const B = S.bur, SS = FA.stuck, Ho = SS.hole, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = stuckImgs[fi];   // 탭마다 · 앞뒤 입력 동안엔 두 장(바둥 그림)을 번갈아 → 퍼덕
+    const B = S.bur, SS = FA.stuck, Ho = SS.hole, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = (stuckImgs.clean || stuckImgs)[fi];   // 탭마다 · 앞뒤 입력 동안엔 두 장(바둥 그림)을 번갈아 → 퍼덕
     const c = faScreen(Ho.cx, Ho.cy), c2 = faScreen(Ho.cx, Ho.cy + 100); if (c[2] < rig.near) return;
     const sc = (c2[1] - c[1]) / 100, A = Ho.a * sc, Bm = Ho.b * sc, push = B.presses * SS.pushPx * sc;
     const PA = C.PENGUIN_ART, bq = window.PENGUIN_ART && window.PENGUIN_ART.frames[PA.pose.belly].parts.find((q) => q.kind === 'body'), u = B.u || penScale(camSpace(S.p.x, S.p.y, S.p.z)[1]);
@@ -5126,7 +5142,8 @@
   }
   function stepBurrow(dt) {
     const B = S.bur; if (!B || B.under) return; const p = S.p, E = BUR.enter;
-    if (!faState || !faState.ready) forestArt();   // 배경 원화 밤빛 입히기: 그림이 불러와지는 대로 한 번 (굴 근처에서 처음 할 때 끊기지 않게)
+    if (!faState || !faState.ready) forestArt();
+    stuckReady();   // 끼인 그림 두 장을 미리 불러 둠 (끼는 순간 디코딩하느라 머리가 한동안 보이던 지연 없앰)   // 배경 원화 밤빛 입히기: 그림이 불러와지는 대로 한 번 (굴 근처에서 처음 할 때 끊기지 않게)
     B.t += dt; B.shake = Math.max(0, B.shake - dt * 4); B.push = Math.max(0, B.push - dt * 3);
     for (const q of B.dirt) { q.t += dt; q.vz -= 7 * dt; q.a += q.va * dt; q.h = Math.max(0, q.h + q.vz * dt); }
     B.dirt = B.dirt.filter((q) => q.t < q.life);
