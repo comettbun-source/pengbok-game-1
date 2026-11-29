@@ -9,7 +9,8 @@
   try {
     const qs = new URLSearchParams(location.search);
     const wp = qs.get('water'); if (wp && C.WATER_PRESETS[wp]) C.water = C.WATER_PRESETS[wp];
-    if (qs.get('debug') === 'terrain') C.debugTerrain = true;   // ?debug=terrain : 지형 디버그 오버레이
+    if (qs.get('debug') === 'terrain') C.debugTerrain = true;
+    const bk = qs.get('bake'); if (bk === 'off' && C.BAKE) C.BAKE.enabled = false; if (bk === 'export') C.bakeExport = true;   // ?bake=off : 굽기 끔 (원래 경로) · ?bake=export : 구운 스프라이트를 PNG 로   // ?debug=terrain : 지형 디버그 오버레이
     const lf = qs.get('lf'); if (lf && C.LAND_FIREFLY && C.LAND_FIREFLY.presets[lf]) C.LAND_FIREFLY.preset = lf;   // ?lf=blue : 땅 반딧불이 색 비교
     const q = qs.get('cfg');
     if (q) q.split(',').forEach((kv) => {
@@ -3262,22 +3263,46 @@
   // 파도 열차 그리기: 파면마다 밝은 띠 + 바로 뒤 어두운 골 (선 없이 명암 면). 저해상도 두 장에 그려 부드럽게 키움
   const crestCv = document.createElement('canvas'), crestG = crestCv.getContext('2d');
   const troughCv = document.createElement('canvas'), troughG = troughCv.getContext('2d');
+  // ── 묶어 칠하기 (BAKE.batch): 한 오프스크린 안은 색이 하나라 같은 층·같은 진하기(1/4095)의 사각형은 경로 하나로 한 번에 칠해도 결과가 같음 ──
+  const SEGM = () => (C.BAKE && C.BAKE.batchMod) || 4;
+  const BK = (kind) => !!(C.BAKE && C.BAKE.enabled && C.BAKE.batch && (C.BAKE.batch === true || C.BAKE.batch === kind)), batM = new Map();
+  function batQuad(g2, layer, al, sp) {
+    const q = Math.round(Math.min(1, al) * 4095); if (q <= 0) return;
+    let mm = batM.get(g2); if (!mm) batM.set(g2, (mm = new Map()));
+    const key = layer * 4096 + q; let pa = mm.get(key); if (!pa) mm.set(key, (pa = new Path2D()));
+    pa.moveTo(sp[0][0], sp[0][1]); pa.lineTo(sp[1][0], sp[1][1]); pa.lineTo(sp[2][0], sp[2][1]); pa.lineTo(sp[3][0], sp[3][1]); pa.closePath();
+  }
+  // 그린 영역 (화면 좌표) 추적 → 오프스크린을 화면에 얹을 때 그 부분만 (BAKE.clip). 보간 여백만큼 넓혀 결과는 같음
+  const bbM = new Map(), BBC = () => !!(C.BAKE && C.BAKE.enabled && C.BAKE.clip);
+  function bbAdd(g2, sp) { let b = bbM.get(g2); if (!b) bbM.set(g2, (b = [Infinity, Infinity, -Infinity, -Infinity])); for (const q of sp) { if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[0] > b[2]) b[2] = q[0]; if (q[1] > b[3]) b[3] = q[1]; } }
+  function bbReset(g2) { const b = bbM.get(g2); if (b) { b[0] = b[1] = Infinity; b[2] = b[3] = -Infinity; } }
+  function upDraw(cv, g2, res) {   // 오프스크린(cv, 해상도 res) 을 화면 전체로 늘려 그리는 것과 같은 결과를, 그린 부분만
+    const w = cv.width, h = cv.height, b = bbM.get(g2);
+    if (!BBC() || !b || !(b[2] >= b[0])) { ctx.drawImage(cv, 0, 0, W, H); return; }
+    const m = (C.BAKE.clipMargin || 4), x0 = Math.max(0, Math.floor(b[0] * res) - m), y0 = Math.max(0, Math.floor(b[1] * res) - m), x1 = Math.min(w, Math.ceil(b[2] * res) + m), y1 = Math.min(h, Math.ceil(b[3] * res) + m);
+    if (x1 <= x0 || y1 <= y0) return;
+    const kx = W / w, ky = H / h; ctx.drawImage(cv, x0, y0, x1 - x0, y1 - y0, x0 * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky);
+  }
+  function batFlush(g2) { const mm = batM.get(g2); if (!mm || !mm.size) return; for (const [key, pa] of mm) { g2.globalAlpha = (key & 4095) / 4095; g2.fill(pa); } mm.clear(); }
   function drawShoreTrain() {
     const ws = washShape(), TR = C.SHORE_WASH.train, tb = ws.table, segs = visibleShore().filter((_, i) => i % (TR.segEvery || 1) === 0);   // 구간마다 (띠 진하기가 구간 사이에서 계단처럼 바뀌지 않게)
     if (segs.length < 2 || !ws.waves.length) return;
     const res = offRes(TR.resolution), w = Math.max(8, Math.ceil(W * res)), h = Math.max(8, Math.ceil(H * res));
     for (const cv of [crestCv, troughCv]) fitCv(cv, w, h);
-    for (const g2 of [crestG, troughG]) { g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, w, h); g2.setTransform(res, 0, 0, res, 0, 0); g2.fillStyle = '#000'; }
+    for (const g2 of [crestG, troughG]) { bbReset(g2); g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, w, h); g2.setTransform(res, 0, 0, res, 0, 0); g2.fillStyle = '#000'; }
     const a0 = TR.alpha[0], a1 = TR.alpha[1], peak = TR.alpha[1] * TR.steepBoost;
+    const bk = BK('train'); let lay = 0, segI = 0;
     const quad = (g2, a, b, d0a, d1a, d0b, d1b, al) => {
       const pts = [[a.x + a.nx * d0a, a.y + a.ny * d0a, 0], [b.x + b.nx * d0b, b.y + b.ny * d0b, 0], [b.x + b.nx * d1b, b.y + b.ny * d1b, 0], [a.x + a.nx * d1a, a.y + a.ny * d1a, 0]].map((q) => camSpace(...q));
       if (pts.some((c) => c[1] < rig.near + 0.2)) return false;
+      const sp = pts.map(toScreen); bbAdd(g2, sp);
+      if (bk) { batQuad(g2, lay * SEGM() + segI % SEGM(), Math.min(1, al / peak), sp); return true; }
       g2.globalAlpha = Math.min(1, al / peak);
-      g2.beginPath(); pts.forEach((c, j) => { const s = toScreen(c); j ? g2.lineTo(s[0], s[1]) : g2.moveTo(s[0], s[1]); }); g2.closePath(); g2.fill();
+      g2.beginPath(); sp.forEach((s, j) => { j ? g2.lineTo(s[0], s[1]) : g2.moveTo(s[0], s[1]); }); g2.closePath(); g2.fill();
       return true;
     };
-    let any = false;
-    for (const wv of ws.waves) {
+    let any = false, wi = 0;
+    for (const wv of ws.waves) { wi++;
       // 구간마다 파면 위치 d (해안선에서 바다 쪽 거리), 그 자리 수심·파장·진하기
       const st = segs.map((q) => {
         const tau = waveArrive(wv, q) - S.time;
@@ -3298,15 +3323,16 @@
         const NS = TR.sub || 1, lp = (u, v, t) => u + (v - u) * t, pt = (t) => ({ x: lp(segs[i].x, segs[i + 1].x, t), y: lp(segs[i].y, segs[i + 1].y, t), nx: lp(segs[i].nx, segs[i + 1].nx, t), ny: lp(segs[i].ny, segs[i + 1].ny, t) });
         const vt = (t) => ({ d: lp(A.d, B.d, t), cw: lp(A.cw, B.cw, t), tw: lp(A.tw, B.tw, t), al: lp(A.al, B.al, t) });
         for (let k2 = 0; k2 < NS; k2++) {
-          const t0 = k2 / NS, t1 = (k2 + 1) / NS, a = pt(t0), b = pt(t1), P = vt(t0), Q = vt(t1), al = (P.al + Q.al) / 2;
+          segI = i * NS + k2; const t0 = k2 / NS, t1 = (k2 + 1) / NS, a = pt(t0), b = pt(t1), P = vt(t0), Q = vt(t1), al = (P.al + Q.al) / 2;
           if (al < 0.002) continue;
           // 밝은 띠: 가운데가 진하고 양끝이 옅은 3겹 (해안 쪽 앞면이 가파름)
-          for (const [u0, u1, k] of [[-0.5, 0.5, 0.45], [-0.3, 0.35, 0.35], [-0.12, 0.18, 0.3]]) any = quad(crestG, a, b, P.d + P.cw * u0, P.d + P.cw * u1, Q.d + Q.cw * u0, Q.d + Q.cw * u1, al * k) || any;
+          lay = wi * 8; for (const [u0, u1, k] of [[-0.5, 0.5, 0.45], [-0.3, 0.35, 0.35], [-0.12, 0.18, 0.3]]) lay++, any = quad(crestG, a, b, P.d + P.cw * u0, P.d + P.cw * u1, Q.d + Q.cw * u0, Q.d + Q.cw * u1, al * k) || any;
           // 어두운 골: 밝은 띠 바로 뒤 (바다 쪽)
-          for (const [u0, u1, k] of [[-0.1, 1, 0.4], [0.1, 0.8, 0.35], [0.25, 0.6, 0.3]]) quad(troughG, a, b, P.d + P.cw * 0.5 + P.tw * u0, P.d + P.cw * 0.5 + P.tw * u1, Q.d + Q.cw * 0.5 + Q.tw * u0, Q.d + Q.cw * 0.5 + Q.tw * u1, al * TR.troughAlpha * k);
+          lay = wi * 8 + 4; for (const [u0, u1, k] of [[-0.1, 1, 0.4], [0.1, 0.8, 0.35], [0.25, 0.6, 0.3]]) lay++, quad(troughG, a, b, P.d + P.cw * 0.5 + P.tw * u0, P.d + P.cw * 0.5 + P.tw * u1, Q.d + Q.cw * 0.5 + Q.tw * u0, Q.d + Q.cw * 0.5 + Q.tw * u1, al * TR.troughAlpha * k);
         }
       }
     }
+    if (bk) { batFlush(crestG); batFlush(troughG); }
     if (!any) return;
     // 알파 마스크(검정) → 색 입히기: source-in 으로 색을 채운 뒤 화면에 얹음
     for (const [g2, col] of [[troughG, TR.dark], [crestG, TR.light]]) {
@@ -3314,7 +3340,7 @@
       g2.fillStyle = `rgb(${col.join(',')})`; g2.fillRect(0, 0, w, h); g2.globalCompositeOperation = 'source-over';
     }
     ctx.imageSmoothingEnabled = true; ctx.globalAlpha = peak;
-    ctx.drawImage(troughCv, 0, 0, W, H); ctx.drawImage(crestCv, 0, 0, W, H);
+    upDraw(troughCv, troughG, res); upDraw(crestCv, crestG, res);
     ctx.globalAlpha = 1;
   }
   // 해안 파도 위상 (반딧불이용): 그 자리 가까운 구간의 swash 진행 0~1 과 올라오는 중인지
@@ -3341,7 +3367,7 @@
     const SW = Wsh.swash, res = SW ? offRes(Wsh.resolution) : C.SHADOW_BLUR.wetResolution, w = Math.max(8, Math.ceil(W * res)), h = Math.max(8, Math.ceil(H * res));
     const SHT = Wsh.sheet, fres = SHT ? offRes(SHT.resolution) : res, fw2 = Math.max(8, Math.ceil(W * fres)), fh2 = Math.max(8, Math.ceil(H * fres));
     fitCv(wetCv, w, h); fitCv(filmCv, fw2, fh2);
-    wetG.setTransform(1, 0, 0, 1, 0, 0); wetG.clearRect(0, 0, w, h); wetG.setTransform(res, 0, 0, res, 0, 0);
+    bbReset(wetG); bbReset(filmG); wetG.setTransform(1, 0, 0, 1, 0, 0); wetG.clearRect(0, 0, w, h); wetG.setTransform(res, 0, 0, res, 0, 0);
     filmG.setTransform(1, 0, 0, 1, 0, 0); filmG.globalAlpha = 1; filmG.clearRect(0, 0, fw2, fh2); filmG.setTransform(fres, 0, 0, fres, 0, 0);
     wetG.fillStyle = `rgb(${rgbS(PAL.wetSand)})`; filmG.fillStyle = `rgb(${rgbS(PAL.film)})`;
     let anyW = false, anyF = false;
@@ -3365,7 +3391,7 @@
       }
     }
     // 이웃 구간 사이를 코사인 보간으로 쪼갬 → 끝선·젖음 경계에 계단이 안 생김
-    let segsS = segsV;
+    let segsS = segsV, segI = 0; const bkW = BK('wash');   /* segI: 이웃 구간은 다른 묶음 (맞닿은 가장자리·겹침을 원래처럼 따로 칠함) */
     if (SW && segsV.length > 1) {
       segsS = [];
       const ci = (u, v, t) => u + (v - u) * (1 - Math.cos(Math.PI * t)) / 2;
@@ -3379,56 +3405,61 @@
       }
       segsS.push(segsV[segsV.length - 1]);
       // 젖은 모래: [0, wetR] 를 채우고 가장자리 wetEdge 만큼 알파 경사 (먼 곳부터 마름)
-      const strip = (g2, a, b, da0, da1, db0, db1) => {
+      const strip = (g2, a, b, da0, da1, db0, db1, layer) => {
         const pts = [at(a, da0), at(b, db0), at(b, db1), at(a, da1)];
         if (pts.some((c) => c[1] < rig.near)) return false;
-        g2.beginPath(); pts.forEach((c, j) => { const sp = toScreen(c); j ? g2.lineTo(sp[0], sp[1]) : g2.moveTo(sp[0], sp[1]); }); g2.closePath(); g2.fill(); return true;
+        const sq = pts.map(toScreen); bbAdd(g2, sq);
+        if (bkW) { batQuad(g2, (layer || 0) * SEGM() + segI % SEGM(), g2.globalAlpha, sq); return true; }
+        g2.beginPath(); sq.forEach((sp, j) => { j ? g2.lineTo(sp[0], sp[1]) : g2.moveTo(sp[0], sp[1]); }); g2.closePath(); g2.fill(); return true;
       };
       const E = 5;
-      for (let i = 0; i < segsS.length - 1; i++) {
+      for (let i = 0; i < segsS.length - 1; i++) { segI = i;
         const a = segsS[i], b = segsS[i + 1], wa = a.wetR || 0, wb = b.wetR || 0;
         if (wa > 0.02 || wb > 0.02) {
           const ea = Math.min(SW.wetEdge, wa), eb = Math.min(SW.wetEdge, wb);
           wetG.globalAlpha = 1; if (strip(wetG, a, b, 0, wa - ea, 0, wb - eb)) anyW = true;
-          for (let k = 0; k < E; k++) { wetG.globalAlpha = 1 - (k + 0.5) / E; strip(wetG, a, b, wa - ea * (1 - k / E), wa - ea * (1 - (k + 1) / E), wb - eb * (1 - k / E), wb - eb * (1 - (k + 1) / E)); }
+          for (let k = 0; k < E; k++) { wetG.globalAlpha = 1 - (k + 0.5) / E; strip(wetG, a, b, wa - ea * (1 - k / E), wa - ea * (1 - (k + 1) / E), wb - eb * (1 - k / E), wb - eb * (1 - (k + 1) / E), 1 + k); }
         }
         // 빠진 뒤 남는 얇은 막: [끝선, filmR] 에 옅게, 바깥으로 갈수록 0
         const fa = Math.max(0, (a.filmR || 0) - a.reach), fb = Math.max(0, (b.filmR || 0) - b.reach);
         if (SHT && (fa > 0.02 || fb > 0.02)) for (let k = 0; k < E; k++) {
           filmG.globalAlpha = SHT.residue * (1 - (k + 0.5) / E);
-          if (strip(filmG, a, b, a.reach + fa * k / E, a.reach + fa * (k + 1) / E, b.reach + fb * k / E, b.reach + fb * (k + 1) / E)) anyF = true;
+          if (strip(filmG, a, b, a.reach + fa * k / E, a.reach + fa * (k + 1) / E, b.reach + fb * k / E, b.reach + fb * (k + 1) / E, 10 + k)) anyF = true;
         }
       }
     }
     // pengbok: 올라온 물막 — 물가(투명) → 앞선(은은하게)으로 이어지는 얇은 면 + 군데군데 끊기는 가는 앞선 테두리
     if (SHT) {
-      const n = SHT.strips, quad = (a, b, da0, da1, db0, db1) => {
+      let lay = 0; const n = SHT.strips, quad = (a, b, da0, da1, db0, db1) => {
         const pts = [at(a, da0), at(b, db0), at(b, db1), at(a, da1)];
         if (pts.some((c) => c[1] < rig.near)) return false;
-        filmG.beginPath(); pts.forEach((c, j) => { const s = toScreen(c); j ? filmG.lineTo(s[0], s[1]) : filmG.moveTo(s[0], s[1]); }); filmG.closePath(); filmG.fill(); return true;
+        const sq = pts.map(toScreen); bbAdd(filmG, sq);
+        if (bkW) { batQuad(filmG, lay * SEGM() + segI % SEGM(), filmG.globalAlpha, sq); return true; }
+        filmG.beginPath(); sq.forEach((s, j) => { j ? filmG.lineTo(s[0], s[1]) : filmG.moveTo(s[0], s[1]); }); filmG.closePath(); filmG.fill(); return true;
       };
-      for (let i = 0; i < segsS.length - 1; i++) {
+      for (let i = 0; i < segsS.length - 1; i++) { segI = i;
         const a = segsS[i], b = segsS[i + 1], thin = ((a.thin ?? 1) + (b.thin ?? 1)) / 2;
         if (a.reach < 0.03 && b.reach < 0.03) continue;
         for (let k = 0; k < n; k++) {                          // 물가 → 앞선: 진하기가 서서히 올라감 (겹치지 않는 띠). 빠질수록 얇아짐
           const u0 = k / n, u1 = (k + 1) / n;
-          filmG.globalAlpha = lerp(SHT.alpha[0], SHT.alpha[1], Math.pow(u1, 1.5)) * thin;
+          filmG.globalAlpha = lerp(SHT.alpha[0], SHT.alpha[1], Math.pow(u1, 1.5)) * thin; lay = 20 + k;
           if (quad(a, b, a.reach * u0, a.reach * u1, b.reach * u0, b.reach * u1)) anyF = true;
         }
         const brk = smooth(0.25, 0.6, 0.5 + 0.5 * noise1(a.s / 0.6 + S.time * 0.4));   // 앞선 테두리: 군데군데 끊김
-        if (brk > 0.02) { filmG.globalAlpha = SHT.lipAlpha * brk * thin; quad(a, b, a.reach, Math.max(0, a.reach - SHT.lip), b.reach, Math.max(0, b.reach - SHT.lip)); }
+        if (brk > 0.02) { filmG.globalAlpha = SHT.lipAlpha * brk * thin; lay = 60; quad(a, b, a.reach, Math.max(0, a.reach - SHT.lip), b.reach, Math.max(0, b.reach - SHT.lip)); }
       }
     }
+    if (bkW) { batFlush(wetG); batFlush(filmG); }
     ctx.imageSmoothingEnabled = true;
-    if (anyW) { ctx.globalAlpha = Wsh.wetAlpha * (1 - fog); ctx.drawImage(wetCv, 0, 0, W, H); }
-    if (anyF) { ctx.globalAlpha = (SHT ? 1 : Math.max(Wsh.waterAlpha, Wsh.filmAlpha)) * (1 - fog); ctx.drawImage(filmCv, 0, 0, W, H); }
+    if (anyW) { ctx.globalAlpha = Wsh.wetAlpha * (1 - fog); upDraw(wetCv, wetG, res); }
+    if (anyF) { ctx.globalAlpha = (SHT ? 1 : Math.max(Wsh.waterAlpha, Wsh.filmAlpha)) * (1 - fog); upDraw(filmCv, filmG, fres); }
     // 거품: 물막 앞선의 흰 띠 + 그 뒤 성긴 띠 (노이즈로 끊김). 올라올 때 진하고 빠지면서 사라짐
     if (SHT) {                                                 // pengbok: 거품 = 앞선을 따라 가늘게 끊기는 레이스 조각 (구간을 쪼개 무늬를 잘게)
       const FO = Wsh.foam, L = SHT.lace, fr = offRes(SHT.resolution), fw = Math.max(8, Math.ceil(W * fr)), fh = Math.max(8, Math.ceil(H * fr));
-      fitCv(crestCv, fw, fh); crestG.setTransform(1, 0, 0, 1, 0, 0); crestG.globalCompositeOperation = 'source-over'; crestG.clearRect(0, 0, fw, fh); crestG.setTransform(fr, 0, 0, fr, 0, 0);
+      fitCv(crestCv, fw, fh); bbReset(crestG); crestG.setTransform(1, 0, 0, 1, 0, 0); crestG.globalCompositeOperation = 'source-over'; crestG.clearRect(0, 0, fw, fh); crestG.setTransform(fr, 0, 0, fr, 0, 0);
       crestG.fillStyle = `rgb(${rgbS(FO.color)})`;
       let anyFo = false;
-      for (let i = 0; i < segsS.length - 1; i++) {
+      for (let i = 0; i < segsS.length - 1; i++) { segI = i;
         const a = segsS[i], b = segsS[i + 1], fo = ((a.foam || 0) + (b.foam || 0)) / 2;
         if (fo < 0.03 || (a.reach < 0.03 && b.reach < 0.03)) continue;
         for (let m = 0, nsub = SW ? 1 : L.sub; m < nsub; m++) {
@@ -3441,11 +3472,14 @@
           const pts = [at(A, Math.max(0, A.reach + off)), at(Bq, Math.max(0, Bq.reach + off)), at(Bq, Math.max(0, Bq.reach + off - wdt)), at(A, Math.max(0, A.reach + off - wdt))];
           if (pts.some((c) => c[1] < rig.near)) continue;
           crestG.globalAlpha = Math.min(1, fo * smooth(L.gap, L.gap + 0.2, nz));
-          crestG.beginPath(); pts.forEach((c, j) => { const sp = toScreen(c); j ? crestG.lineTo(sp[0], sp[1]) : crestG.moveTo(sp[0], sp[1]); }); crestG.closePath(); crestG.fill();
+          const sq = pts.map(toScreen); bbAdd(crestG, sq);
+          if (bkW) batQuad(crestG, segI % SEGM(), crestG.globalAlpha, sq);
+          else { crestG.beginPath(); sq.forEach((sp, j) => { j ? crestG.lineTo(sp[0], sp[1]) : crestG.moveTo(sp[0], sp[1]); }); crestG.closePath(); crestG.fill(); }
           anyFo = true;
         }
       }
-      if (anyFo) { ctx.globalAlpha = L.alpha * (1 - fog); ctx.drawImage(crestCv, 0, 0, W, H); }
+      if (bkW) batFlush(crestG);
+      if (anyFo) { ctx.globalAlpha = L.alpha * (1 - fog); upDraw(crestCv, crestG, fr); }
     } else { const FO = Wsh.foam, fr = Wsh.train.resolution, fw = Math.max(8, Math.ceil(W * fr)), fh = Math.max(8, Math.ceil(H * fr));
       fitCv(crestCv, fw, fh); crestG.setTransform(1, 0, 0, 1, 0, 0); crestG.globalCompositeOperation = 'source-over'; crestG.clearRect(0, 0, fw, fh); crestG.setTransform(fr, 0, 0, fr, 0, 0);
       crestG.fillStyle = `rgb(${rgbS(FO.color)})`;
@@ -4700,7 +4734,8 @@
     if (!faState.imgs.every((im) => im.complete && im.naturalWidth)) return null;
     // 메모리: 배경 원화는 원본(2576px)을 키워 만든 큰 그림이라, 원본 정보량보다 큰 만큼만 줄여 한 번 캔버스에 담고 원래 그림·글자 데이터는 놓아줌 (아이패드에서 메모리 부족으로 페이지가 새로 고쳐지지 않게)
     const k = clamp(FA.texScale || 1, 0.2, 1), im0 = faState.imgs[0];
-    if (k < 1) { const c = document.createElement('canvas'); c.width = Math.round(im0.naturalWidth * k); c.height = Math.round(im0.naturalHeight * k); const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im0, 0, 0, c.width, c.height); faState.bg = c; im0.src = ''; }
+    if (k < 1) { const c = document.createElement('canvas'); c.width = Math.round(im0.naturalWidth * k); c.height = Math.round(im0.naturalHeight * k); const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im0, 0, 0, c.width, c.height); faState.bg = c; im0.src = '';
+      if (C.BAKE && C.BAKE.enabled && C.BAKE.bitmap && window.createImageBitmap) { const st = faState; createImageBitmap(c).then((bm) => { st.bgCv = c; st.bg = bm; c.width = c.height = 1; }).catch(() => {}); } }   /* 바뀌지 않는 비트맵으로 (브라우저가 축소본을 한 번만 만듦) */
     else faState.bg = im0;
     faState.k = { bg: k < 1 ? faState.bg.width / window.FOREST_ART.bg.w : 1, front: 1 };
     faState.front = faState.imgs[1]; faState.ready = true; window.FOREST_ART.bg.img = null; window.FOREST_ART.front.img = null; return faState;   // 밤빛·끝 투명은 tools/forest_art/build.py 에서 미리 입힘
@@ -4742,6 +4777,14 @@
   }
   // 숲 어둠: 그림·바닥을 어둡게 덮고, 안내 반딧불이 둘레만 둥글게 밝음 (펭귄은 이 위에 그려져 그대로)
   const fdCv = document.createElement('canvas'), fdG = fdCv.getContext('2d');
+  // 구운 빛 스프라이트 (BAKE.glow): 가운데 1 → 0.45 → 0 의 둥근 알파. 진하기는 globalAlpha 로
+  let glowCv = null; const glowOn = () => !!(C.BAKE && C.BAKE.enabled && C.BAKE.glow);
+  function glowSpr() {
+    if (glowCv) return glowCv; const n = Math.round(((C.BAKE.atlasSizes && C.BAKE.atlasSizes.glow) || 256) * (C.BAKE.resScale || 1)), c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, n, n); glowCv = c; bakeExport('glow', c); return c;
+  }
+  function bakeExport(name, c) { if (!C.bakeExport) return; try { const a = document.createElement('a'); a.download = 'bake_' + name + '.png'; a.href = c.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove(); } catch (_) {} }   // ?bake=export
   function drawForestDark(depth) {
     const G = BUR.guide, B = S.bur; if (!G.dark) return;
     const kt = G.dark * smooth(G.darkFrom[0], G.darkFrom[1], Math.max(0, inlandDist(S.p.x, S.p.y))), dtD = clamp(S.time - (S.fdT ?? S.time), 0, 0.1); S.fdT = S.time;
@@ -4753,6 +4796,7 @@
     const lights = new Set(B.ffs || (B.ff ? [B.ff] : [])); if (S.lf) for (const f of S.lf.flies) if (f.state !== 'wait' && lfBright(f) > 0.05) lights.add(f);
     for (const f of lights) {
       const isG = f.state === 'bur', c = camSpace(f.x, f.y, f.z); if (c[1] < rig.near) continue; const q = toScreen(c), R = (isG ? G.lightR : G.lightR * 0.55) * pxPerUnit(c[1]) * r, b = isG ? (f.vis || 0) * (0.75 + 0.25 * lfBright(f)) : 0.7 * lfBright(f);
+      if (glowOn()) { g.globalAlpha = Math.min(1, b); g.drawImage(glowSpr(), q[0] * r - R, q[1] * r - R, R * 2, R * 2); g.globalAlpha = 1; continue; }   // 구워 둔 빛 구멍 (같은 그라데이션 × 진하기)
       const gr = g.createRadialGradient(q[0] * r, q[1] * r, 0, q[0] * r, q[1] * r, R); gr.addColorStop(0, `rgba(0,0,0,${b})`); gr.addColorStop(0.5, `rgba(0,0,0,${b * 0.45})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(q[0] * r - R, q[1] * r - R, R * 2, R * 2);
     }
@@ -5226,13 +5270,34 @@
       } }
     acc += Math.min(real, 0.1);
     requestAnimationFrame(frame);   // 먼저 다음 프레임을 걸어 둠: 이번 프레임에 예외가 나도 게임이 멈추거나 초기화되지 않음
-    let n = 0;
+    let n = 0; const pf0 = PF ? performance.now() : 0;
     try { while (acc >= STEP && n < 6) { step(STEP); acc -= STEP; n++; } }
     catch (err) { acc = 0; if (!S.loopErr || S.loopErr !== String(err)) { S.loopErr = String(err); console.error('step', err); } }
     if (n === 6) acc = 0;
+    const pf1 = PF ? performance.now() : 0;
     try { draw(real); }
     catch (err) { try { ctx.restore(); } catch (_) {} ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (!S.drawErr || S.drawErr !== String(err)) { S.drawErr = String(err); console.error('draw', err); } }
+    if (PF) { PF.end(performance.now() - pf0, pf1 - pf0); S.qTier = 0; S.quality = 1; }   // 측정 중엔 자동 품질 조정 고정 (같은 조건 비교)
   }
+
+  // ── 프로파일러 (?profile=1): 구간별 시간 · 캔버스 호출 수 · 힙. 꺼져 있으면 아무것도 감싸지 않음 ──────
+  const PF = (() => {
+    let on = false, sync = false; try { const v = new URLSearchParams(location.search).get('profile'); on = v === '1' || v === 'sync'; sync = v === 'sync'; } catch (_) {}   // sync: 구간 끝마다 1픽셀 읽어 쌓인 그리기를 그 구간에 정확히 매김
+    if (!on) return null;
+    const N = 3600, sec = {}, fr = new Float32Array(N), st = new Float32Array(N), dc = new Uint32Array(N), hp = new Float64Array(N); let i = 0, n = 0, calls = 0, gc = 0, lastHeap = 0, depth = 0;
+    const CP = CanvasRenderingContext2D.prototype;
+    ['drawImage', 'fill', 'stroke', 'fillRect', 'strokeRect', 'putImageData', 'fillText', 'clearRect', 'getImageData'].forEach((m) => { const f = CP[m]; CP[m] = function () { calls++; return f.apply(this, arguments); }; });
+    const wrap = (name, fn) => { const a = sec[name] = { t: new Float32Array(N), cur: 0, c: 0, cc: 0 }; return function () { if (depth > 0) return fn.apply(this, arguments); depth++; const t0 = performance.now(), c0 = calls; try { return fn.apply(this, arguments); } finally { if (sync) ctx.getImageData(0, 0, 1, 1); a.cur += performance.now() - t0; a.cc += calls - c0; depth--; } }; };
+    const pct = (arr, k, q) => { const v = Array.from(arr.subarray(0, k)).sort((x, y) => x - y); return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))] : 0; };
+    const avg = (arr, k) => { let s = 0; for (let j = 0; j < k; j++) s += arr[j]; return k ? s / k : 0; };
+    return { wrap,
+      end(tf, ts) { fr[i] = tf; st[i] = ts; dc[i] = calls; calls = 0; const m = performance.memory; const h = m ? m.usedJSHeapSize : 0; if (lastHeap && h < lastHeap - 2e5) gc++; lastHeap = h; hp[i] = h;
+        for (const k in sec) { sec[k].t[i] = sec[k].cur; sec[k].cur = 0; sec[k].c += sec[k].cc; sec[k].cc = 0; } i = (i + 1) % N; n = Math.min(N, n + 1); },
+      reset() { i = 0; n = 0; gc = 0; for (const k in sec) sec[k].c = 0; },
+      report() { const k = n, rows = Object.keys(sec).map((name) => ({ name, avg: avg(sec[name].t, k), p95: pct(sec[name].t, k, 0.95), calls: k ? sec[name].c / k : 0 })).filter((r) => r.avg > 0.005).sort((a, b) => b.avg - a.avg);
+        return { frames: k, frame: { avg: avg(fr, k), p95: pct(fr, k, 0.95), p99: pct(fr, k, 0.99) }, step: { avg: avg(st, k), p95: pct(st, k, 0.95) }, drawCalls: avg(dc, k), heapMB: (hp[(i + N - 1) % N] || 0) / 1048576, gcEvents: gc, rows }; } };
+  })();
+  if (PF) { drawSky = PF.wrap('drawSky', drawSky); drawStars = PF.wrap('drawStars', drawStars); drawMoon = PF.wrap('drawMoon', drawMoon); drawWaterTone = PF.wrap('drawWaterTone', drawWaterTone); drawShallows = PF.wrap('drawShallows', drawShallows); drawShoreTrain = PF.wrap('drawShoreTrain', drawShoreTrain); drawSwell = PF.wrap('drawSwell', drawSwell); drawPlankton = PF.wrap('drawPlankton', drawPlankton); drawStreams = PF.wrap('drawStreams', drawStreams); drawContours = PF.wrap('drawContours', drawContours); drawWater = PF.wrap('drawWater', drawWater); drawFlowLines = PF.wrap('drawFlowLines', drawFlowLines); drawReflection = PF.wrap('drawReflection', drawReflection); snapSeaForFeather = PF.wrap('snapSeaForFeather', snapSeaForFeather); drawIslandGround = PF.wrap('drawIslandGround', drawIslandGround); drawSimShore = PF.wrap('drawSimShore', drawSimShore); drawShoreWash = PF.wrap('drawShoreWash', drawShoreWash); drawShoreFeather = PF.wrap('drawShoreFeather', drawShoreFeather); drawIslandPrints = PF.wrap('drawIslandPrints', drawIslandPrints); snapRockGround = PF.wrap('snapRockGround', snapRockGround); drawFloe = PF.wrap('drawFloe', drawFloe); drawTree = PF.wrap('drawTree', drawTree); drawRock = PF.wrap('drawRock', drawRock); drawLandFirefly = PF.wrap('drawLandFirefly', drawLandFirefly); drawPenguin = PF.wrap('drawPenguin', drawPenguin); drawStuckSprite = PF.wrap('drawStuckSprite', drawStuckSprite); drawForestLayer = PF.wrap('drawForestLayer', drawForestLayer); drawForestDark = PF.wrap('drawForestDark', drawForestDark); drawFrontDark = PF.wrap('drawFrontDark', drawFrontDark); drawForestMist = PF.wrap('drawForestMist', drawForestMist); drawBurrowBack = PF.wrap('drawBurrowBack', drawBurrowBack); drawBurrowFront = PF.wrap('drawBurrowFront', drawBurrowFront); drawFogLayers = PF.wrap('drawFogLayers', drawFogLayers); drawNearFog = PF.wrap('drawNearFog', drawNearFog); drawPlanktonOverFog = PF.wrap('drawPlanktonOverFog', drawPlanktonOverFog); drawDither = PF.wrap('drawDither', drawDither); burrowZoom = PF.wrap('burrowZoom', burrowZoom); drawUI = PF.wrap('drawUI', drawUI); drawUnder = PF.wrap('drawUnder', drawUnder); updateRig = PF.wrap('updateRig', updateRig); window.__prof = PF; }
 
   resize();
   reset();

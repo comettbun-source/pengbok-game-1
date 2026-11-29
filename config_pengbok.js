@@ -778,6 +778,19 @@ const STARS = {
   color: [214, 226, 255], spread: 3.2,   // 좌우로 펼친 폭 (화면 폭 배수, 카메라가 돌면 같이 흐름)
 };
 
+// ── 굽기 최적화 (E4): 매 프레임 다시 그리던 것을 미리 구워 두거나 묶어 칠함. 화질은 그대로 (원래 경로는 ?bake=off 로 비교) ──
+const BAKE = {
+  enabled: true,              // 끄면 모두 원래 경로 (URL ?bake=off)
+  batch: true,                // 해안 물막·파도 띠: 같은 층·같은 진하기 사각형을 경로 하나로 묶어 한 번에 칠함 (호출 수천 → 수십)
+  batchMod: 4,                // 이웃 구간을 몇 개의 묶음으로 나눌지 (맞닿은·겹친 조각은 원래처럼 따로 칠해 화면이 같게)
+  clip: true, clipMargin: 4,  // 저해상도 오프스크린을 화면에 얹을 때 실제로 그린 부분만 (보간 여백 4px 포함 → 결과 같음)
+  bitmap: true,               // 큰 배경 그림을 바뀌지 않는 ImageBitmap 으로 (그릴 때마다 축소본을 다시 만들지 않게)
+  glow: true,                 // 숲 어둠의 빛 구멍 등 둥근 빛: 매 프레임 그라데이션 대신 구워 둔 스프라이트
+  atlasSizes: { glow: 256 },  // 구운 스프라이트 한 변 (px)
+  tileSize: 1024, tileCount: 4,   // 반복 무늬 타일 (바다 무늬용 예약)
+  lutSize: 1024,              // 삼각함수·색 LUT 크기 (예약)
+  resScale: 1,                // 구운 것 해상도 배율 (1 = 화면 해상도 그대로, 낮추지 않음)
+};
 const QUALITY = {
   tiers: [1, 0.75, 0.55],     // 품질 단계 3개 (해상도 배율)
   dprMax: 2,
@@ -976,6 +989,7 @@ window.CONFIG = {
   FOOTPRINTS,
   SHADOW_BLUR,
   quality: QUALITY,
+  BAKE,
   WATER_SIM,
 
   ui: {
