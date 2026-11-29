@@ -4892,7 +4892,7 @@
     return stuckImgs.every((im) => im.complete && im.naturalWidth);
   }
   // 굴 크기 = 몸 크기인 자리에서 멈춤 (FA.stuck.fit): 몸 앞끝이 굴(사용자가 그린 굴 모양) 왼쪽 끝에. 몸은 밝게, 앞쪽 윤곽을 따라 얇은 테두리 그림자 + 안쪽으로 옅어지는 그늘 (사용자 그림 IMG_6480)
-  const stRimCv = document.createElement('canvas'), stRimG = stRimCv.getContext('2d');
+  const stRimCv = document.createElement('canvas'), stRimG = stRimCv.getContext('2d'), stIsCv = document.createElement('canvas'), stIsG = stIsCv.getContext('2d');
   function drawStuckFit() {
     const B = S.bur, SS = FA.stuck, F = SS.fit, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = stuckImgs[fi];
     const c = faScreen(F.fx, F.fy), c2 = faScreen(F.fx, F.fy + 100); if (c[2] < rig.near) return;
@@ -4906,14 +4906,21 @@
     const shk = B.phase === 'stuck' && SS.around ? smooth(0, SS.around.fadeIn, B.t) : 1, col = F.color.join(',');
     G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(6,7,14,${SS.shade * shk})`; G.fillRect(-R, -R, R * 2, R * 2);   // 밤: 전체를 살짝
     // 앞쪽 윤곽을 따라: 실루엣 − (뒤로 d 만큼 민 실루엣) = 앞 가장자리 초승달. 폭을 바꿔 겹치면 가장자리에서 진하고 안쪽으로 옅어짐
-    const T = stRimG, dir = [Math.cos(ang) * DPR, Math.sin(ang) * DPR];
-    const crescent = (d) => { T.setTransform(1, 0, 0, 1, 0, 0); T.globalCompositeOperation = 'source-over'; T.globalAlpha = 1; T.clearRect(0, 0, size, size); T.drawImage(stuckCv, 0, 0);
-      T.globalCompositeOperation = 'source-in'; T.fillStyle = `rgb(${col})`; T.fillRect(0, 0, size, size); T.globalCompositeOperation = 'destination-out'; T.drawImage(stuckCv, dir[0] * d, dir[1] * d); };
+    // 두 방향(몸 축 · 아래로 tilt° 기운 쪽)으로 민 실루엣의 겹친 부분을 빼서, 앞 끝뿐 아니라 위쪽 앞 가장자리까지 덮음 (하얀 띠가 남지 않게)
+    const T = stRimG, U = stIsG, a2 = ang + (F.band.tilt || 0) * Math.PI / 180, dir = [Math.cos(ang) * DPR, Math.sin(ang) * DPR], dir2 = [Math.cos(a2) * DPR, Math.sin(a2) * DPR];
+    fitCv(stIsCv, size, size);
+    const crescent = (d) => {
+      U.setTransform(1, 0, 0, 1, 0, 0); U.globalCompositeOperation = 'source-over'; U.clearRect(0, 0, size, size); U.drawImage(stuckCv, dir[0] * d, dir[1] * d); U.globalCompositeOperation = 'destination-in'; U.drawImage(stuckCv, dir2[0] * d, dir2[1] * d);
+      T.setTransform(1, 0, 0, 1, 0, 0); T.globalCompositeOperation = 'source-over'; T.globalAlpha = 1; T.clearRect(0, 0, size, size); T.drawImage(stuckCv, 0, 0);
+      T.globalCompositeOperation = 'source-in'; T.fillStyle = `rgb(${col})`; T.fillRect(0, 0, size, size); T.globalCompositeOperation = 'destination-out'; T.drawImage(stIsCv, 0, 0);
+      if (F.band.reach) { T.setTransform(DPR, 0, 0, DPR, R * DPR, R * DPR); T.rotate(ang); const rg = T.createLinearGradient(-push, 0, -push + wp * F.band.reach, 0); rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.55, 'rgba(0,0,0,0.85)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+        T.globalCompositeOperation = 'destination-in'; T.fillStyle = rg; T.fillRect(-R, -R, R * 2, R * 2); T.setTransform(1, 0, 0, 1, 0, 0); } };   // 앞쪽(굴 쪽)에만: 몸 길이 reach 지점까지 옅어짐
     G.save(); G.setTransform(1, 0, 0, 1, 0, 0);
+    // 검정 → 옅게: 폭이 좁을수록 많이 겹쳐 가장자리는 거의 검고 안쪽으로 부드럽게 사라짐
     const n = F.band.steps, ai = 1 - Math.pow(1 - F.band.alpha * shk, 1 / n);
-    for (let i = 0; i < n; i++) { crescent(F.band.width * hp * (1 - i / n)); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); }
-    // 굴 테두리 선: 몸 앞 윤곽 바로 안쪽의 얇고 또렷한 어두운 선
-    crescent(F.rim.width * hp); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = F.rim.alpha * shk; G.drawImage(stRimCv, 0, 0); G.restore();
+    for (let i = 0; i < n; i++) { crescent(F.band.width * hp * Math.pow(1 - i / n, F.band.curve || 1)); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); }
+    if (F.rim && F.rim.width > 0) { crescent(F.rim.width * hp); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = F.rim.alpha * shk; G.drawImage(stRimCv, 0, 0); }   // (선택) 가장자리 또렷한 선
+    G.restore();
     let k = 1, al = 1; if (B.phase === 'pop') { const uu = clamp(B.t / BUR.popTime, 0, 1); k = 1 - 0.7 * uu * uu; al = 1 - smooth(0.3, 1, uu); }
     const sh = burShake(hp * 1.6);
     if (SS.around) { const AR = SS.around, Ho = SS.hole, ch = faScreen(Ho.cx, Ho.cy), A = Ho.a * sc, Bm = Ho.b * sc, ka = (B.phase === 'pop' ? al : 1) * smooth(0, AR.fadeIn, B.t + (B.phase === 'pop' ? 9 : 0)), rx = A / 2 * AR.rx, ry = Bm / 2 * AR.ry;   // 박힌 자리 둘레 어둠
