@@ -791,6 +791,16 @@ const BAKE = {
   lutSize: 1024,              // 삼각함수·색 LUT 크기 (예약)
   resScale: 1,                // 구운 것 해상도 배율 (1 = 화면 해상도 그대로, 낮추지 않음)
 };
+// ── 밤이 내려앉음 (A): 섬에 다가갈수록 하늘·바다·수평선 안개띠·원경 산이 그림 숲 속 연기색으로 (그림 숲·반딧불이·빙하·펭귄 색은 그대로) ──
+const NIGHT_FALL = {
+  enabled: true,
+  from: 60, to: 4,            // 해안선까지 거리: from 에서 시작 → to 에서 완전히 목표색 (smoothstep)
+  time: 7,                    // 한 번에 끝까지 바뀌는 데 걸리는 최소 시간 (초). 눈치채지 못하게 천천히
+  starBoost: 1.3,             // 하늘이 다 어두워졌을 때 별 alpha 배율 (하늘이 비어 보이지 않게)
+  ratio: 1,                   // k=1 에서 목표색 비율 (1 = 완전히 수렴)
+  fallback: [3, 4, 5],        // 연기색 샘플링 실패 시 목표색 (#030405)
+  sample: { scale: 1 / 16, darkest: 0.01, maxY: 0.55 },  // 그림 숲을 1/16 로 줄여 위쪽 55% 에서 가장 어두운 1% 픽셀 평균 = 연기색 (10%·3% 는 화면 속 연기보다 밝아 경계가 보였음: 밝기 차 5.8·5.0)
+};
 const QUALITY = {
   tiers: [1, 0.75, 0.55],     // 품질 단계 3개 (해상도 배율)
   dprMax: 2,
@@ -989,6 +999,7 @@ window.CONFIG = {
   FOOTPRINTS,
   SHADOW_BLUR,
   quality: QUALITY,
+  nightFall: NIGHT_FALL,
   BAKE,
   WATER_SIM,
 

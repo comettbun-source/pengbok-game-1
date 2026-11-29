@@ -393,6 +393,7 @@
 
   function reset() {
     S.time = 0; S.finished = false; S.stepN = 0; S.wentWater = false;
+    S.nfK = undefined; S.nfStar = 1; S.fdKs = undefined; S.fdT = undefined;   // 밤이 내려앉음·숲 어둠: 다시 시작하면 그 자리 값으로 바로 (서서히 밝아지는 과정 없이)
     sim = SIM.enabled && window.WaterSim ? window.WaterSim.create(SIM) : null;
     S.islands = [makeIsland(-1, 57)];                        // 왼쪽 섬만. 오른쪽은 안개에 녹는 열린 바다 (빙하 배치가 해안 거리를 보므로 먼저)
     S.cands = genField();
@@ -1871,6 +1872,29 @@
   const forwardness = (dx, dy) => { const l = Math.hypot(dx, dy) || 1; return clamp((dx * rig.F[0] + dy * rig.F[1]) / l, 0, 1); };
 
   // 하늘·수평선: 위는 조금 더 밝은 미색, 수평선 근처는 안개 띠
+  // ── 밤이 내려앉음 (CONFIG.nightFall): 섬(해안선)에 다가갈수록 하늘·바다·수평선 안개띠·원경 산·거리 안개색이 그림 숲 속 연기색으로 천천히 수렴 ──
+  // k = smoothstep(해안선까지 거리 from → to). 시간으로는 최소 time 초에 걸쳐 따라감 (눈치채지 못하게). 그림 숲·반딧불이·빙하·펭귄 색은 그대로
+  const NF = C.nightFall, NF0 = { skyTop: PAL.skyTop.slice(), skyHorizon: PAL.skyHorizon.slice(), sea: PAL.sea.slice(), fogBand: PAL.fogBand.slice(), fog: PAL.fog.slice(), mountNear: COL.mountNear.slice(), mountFar: COL.mountFar.slice() };
+  let nfTarget = null;
+  function nightSample(tiles) {   // 그림 숲 속 연기 = 가장 어두운 번짐 영역의 평균색 (로드 때 한 번). 실패하면 fallback
+    try {
+      const SM = NF.sample, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), px = [];
+      for (const t of tiles) { const w = Math.max(1, Math.round(t.img.width * SM.scale)), h = Math.max(1, Math.round(t.img.height * SM.scale)); c.width = w; c.height = h; g.clearRect(0, 0, w, h); g.drawImage(t.img, 0, 0, w, h);
+        const yMax = Math.round(h * SM.maxY), d = g.getImageData(0, 0, w, yMax).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 240) px.push([d[i], d[i + 1], d[i + 2], d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11]); }
+      if (px.length < 50) throw new Error('too few pixels'); px.sort((a, b) => a[3] - b[3]);
+      const n = Math.max(10, Math.round(px.length * SM.darkest)), m = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) m[k] += px[i][k];
+      nfTarget = m.map((v) => Math.round(v / n)); c.width = c.height = 1;
+    } catch (e) { console.warn('[nightFall] sample failed', e && e.message); nfTarget = NF.fallback.slice(); }
+    S.nfTarget = nfTarget;
+  }
+  function nightFall(dt) {
+    if (!NF || !NF.enabled) return; const tgt = nfTarget || NF.fallback, p = S.p, is = S.islands && S.islands[0];
+    const dist = is ? Math.max(0, -inlandDist(p.x, p.y)) : NF.from, k = 1 - smooth(NF.to, NF.from, dist);   // 해안선까지 거리 from → to 에서 0 → 1
+    const ks = S.nfK ?? k, step = Math.min(0.1, dt) / Math.max(0.1, NF.time); S.nfK = ks + clamp(k - ks, -step, step);   // 한 번에 끝까지 바뀌는 데 최소 time 초
+    const a = clamp(S.nfK * NF.ratio, 0, 1), mix = (dst, src) => { for (let i = 0; i < 3; i++) dst[i] = Math.round(src[i] + (tgt[i] - src[i]) * a); };
+    mix(PAL.skyTop, NF0.skyTop); mix(PAL.skyHorizon, NF0.skyHorizon); mix(PAL.sea, NF0.sea); mix(PAL.fogBand, NF0.fogBand); mix(PAL.fog, NF0.fog); mix(COL.mountNear, NF0.mountNear); mix(COL.mountFar, NF0.mountFar);
+    COL.bg = `rgb(${rgbS(PAL.sea)})`; S.nfStar = 1 + (NF.starBoost - 1) * S.nfK;   // 하늘이 어두워지는 만큼 별을 또렷하게
+  }
   function drawSky() {
     const hz = rig.horizon, top = rgbS(PAL.skyTop), hzc = rgbS(PAL.skyHorizon);
     ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
@@ -1890,7 +1914,7 @@
       const y = hz - lerp(ST.minElev, ST.maxElev, s.e) * H; if (y < -2 || y > hz - 2) continue;
       const x = ((s.u * span - shift) % span + span) % span - (span - W) / 2; if (x < -2 || x > W + 2) continue;
       const tw = 1 - ST.depth * (0.5 + 0.5 * Math.sin(S.time * s.f * 6.283 + s.ph));
-      ctx.globalAlpha = s.a * tw * smooth(0, 0.08, (hz - y) / H);   // 수평선 근처는 안개에 묻힘
+      ctx.globalAlpha = Math.min(1, s.a * tw * smooth(0, 0.08, (hz - y) / H) * (S.nfStar || 1));   // 수평선 근처는 안개에 묻힘
       ctx.beginPath(); ctx.arc(x, y, s.s, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -4587,6 +4611,8 @@
     const cy = (hz + L.y) * h, hh = L.height * h / 2, gr = layG.createLinearGradient(0, cy - hh, 0, cy + hh);
     gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.35, 'rgba(0,0,0,1)'); gr.addColorStop(0.65, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     layG.fillStyle = gr; layG.fillRect(0, 0, w, h);
+    const nfa = C.nightFall && C.nightFall.enabled ? clamp((S.nfK || 0) * C.nightFall.ratio, 0, 1) : 0;   // 밤이 내려앉음: 구워 둔 안개 덩어리 색도 같은 만큼 목표색(섞인 안개색)으로
+    if (nfa > 0.003) { layG.globalCompositeOperation = 'source-atop'; layG.globalAlpha = nfa; layG.fillStyle = `rgb(${rgbS(PAL.fog)})`; layG.fillRect(0, 0, w, h); layG.globalAlpha = 1; }
     layG.globalCompositeOperation = 'source-over';
     const ga = dst.globalAlpha; dst.globalAlpha = ga * L.alpha; dst.drawImage(layCv, 0, 0); dst.globalAlpha = ga;
   }
@@ -4646,6 +4672,7 @@
     ctx.globalAlpha = 1;
     if (S.bur && S.bur.under) { drawUnder(); drawUI(dt); return; }
     updateRig();
+    nightFall(dt);
     drawSky();
     drawStars();
     drawMoon();
@@ -4761,7 +4788,7 @@
       const parts = [...D.bg.tiles.map((t, i) => loadArtPart('bg' + i, t.img, 1)), D.front && D.front.img ? loadArtPart('front', D.front.img, 1) : Promise.resolve(null)];   // 굴 앞 레이어(front)는 없어도 됨 (끼인 장면은 stuck 스프라이트)
       Promise.all(parts).then((bms) => {
         st.tiles = D.bg.tiles.map((t, i) => ({ x0: t.x0, x1: t.x1, px: t.px, img: bms[i] })); st.front = bms[bms.length - 1];
-        st.loadMs = Math.round(performance.now() - st.t0); st.readyAt = Math.round(performance.now()); st.loading = false; st.ready = true;
+        if (C.nightFall && C.nightFall.enabled) nightSample(st.tiles); st.loadMs = Math.round(performance.now() - st.t0); st.readyAt = Math.round(performance.now()); st.loading = false; st.ready = true;
       }, (e) => { st.loading = false; st.err.push(e.message); artNote(e.message); });
       return null;
     }
