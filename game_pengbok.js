@@ -4955,7 +4955,7 @@
   function stuckPredict() {   // 끼는 자리(진입 끝)에서의 크기 (지금 카메라 기준)
     const B = S.bur, E = BUR.enter, x = burX(E.stuckA), y = B.hy + 0.04, z = terrainBaseAt(x, y) + B.pitZ - (E.endDrop || 0); return stuckGeom(penScale(camSpace(x, y, z)[1]));
   }
-  function newBase(g) { const bk = (C.BAKE && C.BAKE.stuckRes) || 1.25, D2 = DPR * bk, size = Math.max(4, Math.ceil(g.R * 2 * D2)); return Object.assign({}, g, { bk, D2, size, cfg: stCfgKey(), cvs: new Map(), band: null, bandI: 0, bandTmp: null }); }
+  function newBase(g) { const bk = (C.BAKE && C.BAKE.stuckRes) || 1.25, D2 = DPR * bk, size = Math.max(4, Math.ceil(g.R * 2 * D2)); return Object.assign({}, g, { bk, D2, size, cfg: stCfgKey(), live: null, band: null, bandI: 0, bandTmp: null }); }
   function bandStep(b, maxPasses) {   // 테두리 그림자 띠를 maxPasses 겹씩 (여러 프레임에 나눔). 끝나면 true
     const F = FA.stuck.fit; if (!b.hull) return true; const n = F.band.steps; if (b.bandI >= n) return true;
     if (!b.band) { b.band = document.createElement('canvas'); b.band.width = b.band.height = b.size; b.bandTmp = document.createElement('canvas'); b.bandTmp.width = b.bandTmp.height = b.size; if (!b.band.getContext('2d') || !b.bandTmp.getContext('2d')) throw new Error('stuck band: no canvas memory'); }
@@ -4969,7 +4969,8 @@
   }
   function bakeStuck(b, fi, pushOn, full) {   // 끼인 그림 한 장: 그림 → 굴 속 잘라냄 → (full) 밤 명암 + 테두리 그림자
     const SS = FA.stuck, F = SS.fit, L = window.FOREST_ART.stuck[fi], im = (stuckImgs.clean || stuckImgs)[fi], wp = b.hp * L.w / L.h, push = pushOn ? SS.holdPushPx * b.sc : 0;
-    const cv = document.createElement('canvas'); cv.width = cv.height = b.size; const G = cv.getContext('2d'); if (!G) throw new Error('stuck bake: no canvas memory');
+    if (!b.live) { b.live = document.createElement('canvas'); b.live.width = b.live.height = b.size; } const cv = b.live, G = cv.getContext('2d'); if (!G) throw new Error('stuck bake: no canvas memory');   // 한 장만 다시 씀 (아이패드 캔버스 메모리 한도)
+    G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, b.size, b.size);
     G.setTransform(b.D2, 0, 0, b.D2, (b.R - b.ox) * b.D2, (b.R - b.oy) * b.D2); G.rotate(b.ang); G.imageSmoothingEnabled = true;
     G.drawImage(im, -push, -b.hp / 2 + F.dy * b.hp, wp, b.hp);
     if (b.hull) { G.setTransform(b.D2, 0, 0, b.D2, (b.R - b.ox) * b.D2, (b.R - b.oy) * b.D2); G.globalCompositeOperation = 'destination-out'; G.fillStyle = '#000'; hullPath(G, b.hull, b.c[0], b.c[1]); G.fill('evenodd'); }
@@ -4977,20 +4978,19 @@
       if (b.hull) { while (!bandStep(b, 999)); G.drawImage(b.band, 0, 0); } }
     G.globalCompositeOperation = 'source-over'; return cv;
   }
-  function freeBase(b) { if (!b) return; for (const cv of b.cvs.values()) cv.width = cv.height = 1; if (b.band) b.band.width = b.band.height = 1; }
+  function freeBase(b) { if (!b) return; if (b.live) b.live.width = b.live.height = 1; if (b.band) b.band.width = b.band.height = 1; if (b.bandTmp) b.bandTmp.width = b.bandTmp.height = 1; b.live = b.band = b.bandTmp = null; }
   function ensureBase(gNeed) {   // 구운 것이 없거나, 설정이 바뀌었거나, 필요한 크기가 구운 해상도보다 크면 새로
     if (stBase && stBase.cfg === stCfgKey() && gNeed.hp <= stBase.hp * stBase.bk * 1.02) return stBase;
     freeBase(stBase); stBase = newBase(gNeed); return stBase;
   }
-  function stuckCanvas(b, fi, pushOn, full) { const k = fi + '|' + (pushOn ? 1 : 0) + '|' + (full ? 1 : 0); let cv = b.cvs.get(k); if (!cv) { cv = bakeStuck(b, fi, pushOn, full); b.cvs.set(k, cv); } return cv; }
-  const ST_ORDER = [[0, 0, 1], [0, 0, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
+  function stuckCanvas(b, fi, pushOn, full) { return bakeStuck(b, fi, pushOn, full); }   // 매 프레임: 그림 → 잘라냄 → 명암 → 구워 둔 그림자 한 장 (가벼움)
   function stuckWarm() {   // 굴 근처(입구 warmDist 안)·진입·끼임 동안 프레임마다 조금씩: 띠 몇 겹 또는 그림 한 장
     if (S.stuckErr || !bakeOn() || !FA || !FA.stuck || !FA.stuck.fit || !stuckReady() || !forestArt()) return;
     const B = S.bur; if (B.under && stBase) { freeBase(stBase); stBase = null; return; }   // 굴 속으로 들어가면 구운 것 정리
     if (!(B.phase === 'stuck' || B.phase === 'enter' || (B.phase === 'open' && S.p.mode === 'island' && penA() > -((C.BAKE && C.BAKE.warmDist) || 9)))) return;
     let b = stBase; if (!b || b.cfg !== stCfgKey()) { const g = stuckPredict(); if (!g) return; b = ensureBase(g); return; }
     try { if (!bandStep(b, (C.BAKE && C.BAKE.warmPasses) || 6)) return;
-    for (const v of ST_ORDER) if (!b.cvs.has(v.join('|'))) { stuckCanvas(b, v[0], !!v[1], !!v[2]); return; } } catch (e) { freeBase(stBase); stBase = null; if (!S.stuckErr) { S.stuckErr = String(e); console.error('stuck warm', e); } }
+    } catch (e) { freeBase(stBase); stBase = null; if (!S.stuckErr) { S.stuckErr = String(e); console.error('stuck warm', e); } }
   }
   function drawStuckFit() {
     const B = S.bur, SS = FA.stuck, F = SS.fit, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2;
@@ -5004,14 +5004,28 @@
       if (ka > 0.01) { ctx.save(); ctx.translate(ch[0], ch[1]); ctx.rotate(Ho.deg * Math.PI / 180); ctx.scale(1, ry / rx); const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx); rg.addColorStop(0, `rgba(2,2,5,${AR.alpha * ka})`); rg.addColorStop(0.55, `rgba(2,2,5,${AR.alpha * 0.6 * ka})`); rg.addColorStop(1, 'rgba(2,2,5,0)'); ctx.fillStyle = rg; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore(); } }
     ctx.save(); ctx.translate(c[0] + (sh ? sh[0] : 0), c[1] + (sh ? sh[1] : 0)); if (sh) ctx.rotate(sh[2] * 0.4); ctx.scale(k, k); ctx.imageSmoothingEnabled = true;
     if (shk < 0.999) { ctx.globalAlpha = al; ctx.drawImage(stuckCanvas(b, fi, pushOn, false), dx, dy, Rd * 2, Rd * 2); }   // 끼는 순간 0.1초: 밝은 몸 → 그늘진 몸으로 겹쳐 바뀜
-    ctx.globalAlpha = al * shk; ctx.drawImage(stuckCanvas(b, fi, pushOn, true), dx, dy, Rd * 2, Rd * 2); ctx.restore(); ctx.globalAlpha = 1;
+    const full = stuckCanvas(b, fi, pushOn, true);
+    if (!b.checked) { b.checked = true;   // 처음 한 번: 실제로 그려졌는지 몸통 몇 점의 알파를 읽어 확인 (아이패드 엔진은 메모리가 모자라면 오류 없이 빈 캔버스)
+      let ok = false; try { const g2 = full.getContext('2d'); for (const t of [0.55, 0.7, 0.85]) { const L0 = window.FOREST_ART.stuck[fi], wp = b.hp * L0.w / L0.h, px = Math.round((b.R - b.ox + Math.cos(b.ang) * wp * t) * b.D2), py = Math.round((b.R - b.oy + Math.sin(b.ang) * wp * t + b.hp * (FA.stuck.fit.dy || 0)) * b.D2); if (g2.getImageData(px, py, 1, 1).data[3] > 0) { ok = true; break; } } } catch (_) { ok = true; }
+      if (!ok) { ctx.restore(); ctx.globalAlpha = 1; throw new Error('stuck bake: blank canvas'); } }
+    ctx.globalAlpha = al * shk; ctx.drawImage(full, dx, dy, Rd * 2, Rd * 2); ctx.restore(); ctx.globalAlpha = 1;
     if (!bakeOn()) freeBase(b);
+  }
+  function drawStuckDirect() {   // 보조 캔버스 없이 화면에 바로: 같은 자리·크기·굴 입구 잘라냄 (그림자 띠만 없음). 굽기가 안 되는 기기용
+    const B = S.bur, SS = FA.stuck, F = SS.fit, g = stuckGeom(); if (!g) return;
+    const fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = window.FOREST_ART.stuck[fi], im = stuckImgs[fi], wp = g.hp * L.w / L.h;
+    const push = SS.holdPushPx != null && B.phase === 'stuck' && (actionHeld() || B.flapOn) ? SS.holdPushPx * g.sc : 0, sh = burShake(g.hp * 1.6);
+    let k = 1, al = 1; if (B.phase === 'pop') { const uu = clamp(B.t / BUR.popTime, 0, 1); k = 1 - 0.7 * uu * uu; al = 1 - smooth(0.3, 1, uu); }
+    ctx.save();
+    if (g.hull) { ctx.beginPath(); ctx.rect(-W, -H, W * 3, H * 3); g.hull.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); if (g.hull.ell) { g.hull.ell.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); } ctx.clip('evenodd'); }
+    ctx.translate(g.c[0] + (sh ? sh[0] : 0), g.c[1] + (sh ? sh[1] : 0)); if (sh) ctx.rotate(sh[2] * 0.4); ctx.scale(k, k); ctx.rotate(g.ang);
+    ctx.globalAlpha = al; ctx.imageSmoothingEnabled = true; ctx.drawImage(im, -push, -g.hp / 2 + F.dy * g.hp, wp, g.hp); ctx.restore(); ctx.globalAlpha = 1;
   }
   function drawStuckSprite() {   // 끼인 그림 (굴 입구에 맞춘 방식). 굽기에 실패하면(기기 메모리 등) 사라지지 않게 보통 펭귄으로
     if (!FA.stuck.fit) return;
-    if (S.stuckErr) { drawPenguin(); return; }   // 한 번 실패하면 다시 굽지 않음 (매 프레임 캔버스를 새로 만들지 않게)
+    if (S.stuckErr) { drawStuckDirect(); return; }   // 한 번 실패하면 다시 굽지 않음 (매 프레임 캔버스를 새로 만들지 않게)
     try { drawStuckFit(); }
-    catch (e) { try { ctx.restore(); } catch (_) {} ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; freeBase(stBase); stBase = null; if (!S.stuckErr) { S.stuckErr = String(e); console.error('stuck', e); } drawPenguin(); }
+    catch (e) { try { ctx.restore(); } catch (_) {} ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; freeBase(stBase); stBase = null; if (!S.stuckErr) { S.stuckErr = String(e); console.error('stuck', e); } try { drawStuckDirect(); } catch (_) { drawPenguin(); } }
   }   // 끼인 그림 (굴 입구에 맞춘 방식만 남김)
   // 그림 판의 원본 좌표 (X, Y) → 화면: 그 자리 땅을 투영하고 땅에서의 세로 배율로 올림 (그림 판은 평평한 그림이라 위아래로 원근 왜곡 없이. 굴·끼인 그림도 같은 식)
   function faRaw(X) {   // 그림 판 X 의 땅 투영 · 땅에서 1 위 투영
