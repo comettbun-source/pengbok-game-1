@@ -4929,7 +4929,7 @@
   function drawStuckFit() {
     const B = S.bur, SS = FA.stuck, F = SS.fit, D = window.FOREST_ART, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = D.stuck[fi], im = stuckImgs[fi];
     const c = faScreen(F.fx, F.fy), c2 = faScreen(F.fx, F.fy + 100); if (c[2] < rig.near) return;
-    const sc = (c2[1] - c[1]) / 100, push = B.presses * SS.pushPx * sc, ang = F.hole2 ? deg(F.artTilt ?? F.tilt ?? 0) : F.deg * Math.PI / 180;
+    const sc = (c2[1] - c[1]) / 100, push = (SS.holdPushPx != null ? (B.phase === 'stuck' && actionHeld() ? SS.holdPushPx : 0) : B.presses * SS.pushPx) * sc, ang = F.hole2 ? deg(F.artTilt ?? F.tilt ?? 0) : F.deg * Math.PI / 180;
     const PA = C.PENGUIN_ART, bq = window.PENGUIN_ART && window.PENGUIN_ART.frames[PA.pose.belly].parts.find((q) => q.kind === 'body'), u = B.u || penScale(camSpace(S.p.x, S.p.y, S.p.z)[1]);
     const hp = bq ? bq.h * PA.scale * u * (F.bodyK || SS.bodyK || 1) : 60 * sc, wp = hp * L.w / L.h;   // 진입 직전 펭귄(엎드린 몸) 크기 그대로
     const R = Math.ceil(wp * 1.25 + hp), size = Math.max(4, Math.ceil(R * 2 * DPR)); fitCv(stuckCv, size, size); fitCv(stRimCv, size, size);
