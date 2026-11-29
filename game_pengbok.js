@@ -4959,7 +4959,9 @@
       const ta = deg(F.tilt || 0), ex = -Math.cos(ta), ey = -Math.sin(ta);
       for (let i = 0; i < n; i++) { const d = F.band.width * hp * Math.pow(1 - i / n, F.band.curve || 1);
         T.setTransform(1, 0, 0, 1, 0, 0); T.globalCompositeOperation = 'source-over'; T.globalAlpha = 1; T.clearRect(0, 0, size, size); T.setTransform(DPR, 0, 0, DPR, R * DPR, R * DPR);
-        T.fillStyle = `rgb(${col})`; hullPath(T, hullB, c[0] + ex * d, c[1] + ey * d); T.fill('evenodd'); T.setTransform(1, 0, 0, 1, 0, 0);
+        T.fillStyle = `rgb(${col})`; hullPath(T, hullB, c[0] + ex * d, c[1] + ey * d); T.fill('evenodd');
+        if (hullB.ell) { T.globalCompositeOperation = 'destination-in'; T.beginPath(); hullB.ell.forEach((p, j) => (j ? T.lineTo(p[0] - c[0], p[1] - c[1]) : T.moveTo(p[0] - c[0], p[1] - c[1]))); T.closePath(); T.fill(); T.globalCompositeOperation = 'source-over'; }   // 입구 타원 안에서만 (날개 밑으로 지나가는 선 없게)
+        T.setTransform(1, 0, 0, 1, 0, 0);
         G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); } }
     else for (let i = 0; i < n; i++) { crescent(F.band.width * hp * Math.pow(1 - i / n, F.band.curve || 1)); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); }
     if (F.rim && F.rim.width > 0) { crescent(F.rim.width * hp); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = F.rim.alpha * shk; G.drawImage(stRimCv, 0, 0); }   // (선택) 가장자리 또렷한 선
