@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b0f14">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang&family=Song+Myung&text=%EC%B2%98%EC%9D%8C%EC%9C%BC%EB%A1%9C&display=swap" rel="stylesheet">
 <title>pengbok</title>
 <style>
   html, body {
@@ -23,18 +23,25 @@
     position: fixed; visibility: hidden; pointer-events: none;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
-  /* 처음으로: 반투명 + 붓글씨 느낌 한글 (Song Myung), 은은한 빛 */
+  /* 처음으로: 투명 알약 (글꼴은 CONFIG.ui.resetFont, 폰트 로드 전엔 투명 → 부드럽게 나타남) */
   #reset {
-    position: fixed;
-    top: calc(env(safe-area-inset-top) + 14px);
-    left: calc(env(safe-area-inset-left) + 16px);
-    padding: 9px 23px 8px; border: 1px solid rgba(235, 240, 248, 0.14); border-radius: 999px;
-    background: rgba(255, 255, 255, 0.05); color: rgba(236, 240, 247, 0.72);
-    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-    font-family: 'Gowun Batang', 'Nanum Myeongjo', serif; font-weight: 400; font-size: 13.5px; letter-spacing: 0.22em; line-height: 1;
-    text-shadow: 0 0 10px rgba(255, 255, 255, 0.22); touch-action: none; transition: background 0.2s, color 0.2s;
+    position: fixed; z-index: 6;
+    top: calc(env(safe-area-inset-top) + 16px); left: calc(env(safe-area-inset-left) + 16px);
+    min-width: 44px; min-height: 44px; padding: 0 22px; box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06); color: rgba(235, 238, 245, 0.7);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    font-family: 'Gowun Batang', 'Nanum Myeongjo', 'Noto Serif KR', 'Batang', serif; font-weight: 400; font-size: 15px; letter-spacing: 0.18em; line-height: 1;
+    text-shadow: none; box-shadow: none; touch-action: none; opacity: 0;
+    transition: opacity 0.6s ease, transform 0.12s ease;
   }
-  #reset:active { background: rgba(255, 255, 255, 0.14); color: rgba(255, 255, 255, 0.92); }
+  #reset.ready { opacity: 0.55; }
+  #reset.ready.idle { opacity: 0.3; transition: opacity 1s ease, transform 0.12s ease; }
+  #reset.ready.press { opacity: 0.9; transform: scale(0.97); transition: opacity 0.1s, transform 0.1s; }
+  #reset svg { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); pointer-events: none; overflow: visible; }
+  #reset svg rect { fill: none; stroke: rgba(235, 238, 245, 0.75); stroke-width: 1.2; }
+  /* 처음으로 전환: 검게 페이드아웃 → 시작 위치에서 페이드인 */
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 7; }
   /* 시작 안내 문구: 페이드인 → 첫 터치까지 유지 → 페이드아웃 (시간은 config_pengbok.js 의 INTRO_HINT) */
   #hint {
     position: fixed; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; z-index: 5;
@@ -54,6 +61,7 @@
 <canvas id="game"></canvas>
 <div id="safe"></div>
 <button id="reset" type="button">처음으로</button>
+<div id="fade"></div>
 <div id="hint">빛을 따라가세요</div>
 <div id="rotate">휴대폰을 가로로 돌려주세요</div>
 <script src="config_pengbok.js"></script>

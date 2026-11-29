@@ -782,7 +782,44 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
   window.addEventListener('pagehide', releaseAll);
   ['contextmenu', 'gesturestart', 'dblclick'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault()));
-  document.getElementById('reset').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); releaseAll(); reset(); if (C.INTRO_HINT && C.INTRO_HINT.showOnReset) showHint(); });
+  // ── 처음으로 버튼: 리셋은 이 버튼을 직접 눌렀을 때만 (holdToReset 초 > 0 이면 꾹 눌러 링이 다 차야). 검게 페이드아웃 → 리셋 → 페이드인 ──
+  (() => {
+    const btn = document.getElementById('reset'), fade = document.getElementById('fade'), RB = Object.assign({ holdToReset: 0, fadeOut: 0.4, fadeIn: 0.6, idleAfter: 3 }, C.ui.resetBtn || {});
+    const font = C.ui.resetFont || 'Gowun Batang';
+    btn.style.fontFamily = `'${font}', 'Nanum Myeongjo', 'Noto Serif KR', 'Batang', serif`;
+    const ready = () => btn.classList.add('ready');
+    try { (document.fonts && document.fonts.load ? document.fonts.load(`15px '${font}'`, '처음으로') : Promise.resolve()).then(ready, ready); } catch (_) { ready(); }
+    setTimeout(ready, 1500);   // 폰트가 늦거나 못 받아도 보이게
+    // 3초 무입력 → 옅게 (값이 바뀔 때만 DOM 갱신)
+    let lastIn = performance.now(), idle = false;
+    const touch = () => { lastIn = performance.now(); if (idle) { idle = false; btn.classList.remove('idle'); } };
+    window.addEventListener('pointerdown', touch, true); window.addEventListener('keydown', touch, true);
+    setInterval(() => { const on = performance.now() - lastIn > RB.idleAfter * 1000; if (on !== idle) { idle = on; btn.classList.toggle('idle', on); } }, 250);
+    // 꾹 누르기 링 (holdToReset > 0 일 때만)
+    let ring = null;
+    if (RB.holdToReset > 0) { btn.style.position = 'fixed'; btn.insertAdjacentHTML('beforeend', '<svg><rect x="1" y="1" rx="22" ry="22" width="100%" height="100%" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>'); ring = btn.querySelector('rect'); }
+    let busy = false, holdT = null, holdStart = 0, raf = 0;
+    const doReset = () => {
+      if (busy) return; busy = true; releaseAll();
+      fade.style.transition = `opacity ${RB.fadeOut}s ease`; fade.style.opacity = '1';
+      setTimeout(() => {
+        reset(); if (C.INTRO_HINT && C.INTRO_HINT.showOnReset) showHint();
+        fade.style.transition = `opacity ${RB.fadeIn}s ease`; fade.style.opacity = '0';
+        setTimeout(() => { busy = false; }, RB.fadeIn * 1000);
+      }, RB.fadeOut * 1000);
+    };
+    const stopHold = () => { if (holdT) { clearTimeout(holdT); holdT = null; } cancelAnimationFrame(raf); if (ring) { ring.style.transition = 'stroke-dashoffset 0.2s'; ring.setAttribute('stroke-dashoffset', '100'); } btn.classList.remove('press'); };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation(); btn.classList.add('press');
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      if (RB.holdToReset > 0) {
+        holdStart = performance.now(); if (ring) ring.style.transition = 'none';
+        const tick = () => { const k = Math.min(1, (performance.now() - holdStart) / (RB.holdToReset * 1000)); if (ring) ring.setAttribute('stroke-dashoffset', String(100 - 100 * k)); if (k < 1) raf = requestAnimationFrame(tick); };
+        raf = requestAnimationFrame(tick); holdT = setTimeout(() => { holdT = null; stopHold(); doReset(); }, RB.holdToReset * 1000);
+      } else doReset();
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave'].forEach((t) => btn.addEventListener(t, (e) => { e.stopPropagation(); stopHold(); }));
+  })();
   // 시작 안내 문구: 페이드인 → 첫 터치(키 입력)까지 유지 → 페이드아웃
   const hintEl = document.getElementById('hint'); let hintTimer = 0, hintShown = false;
   function showHint() {
@@ -3077,7 +3114,18 @@
     S.drops = S.drops.filter((q) => !q.dead && q.t < 2);
     if (S.sheets) { for (const s of S.sheets) s.t += dt; S.sheets = S.sheets.filter((s) => s.t < SD.sheet.life); }
   }
+  function snowTrail(dt) {   // 빙하 위 슬라이딩: 몸 뒤로 낮게 흘러감 (초당 rate, 속도에 비례) · 걷기: 걸음마다 2~3알 (물리는 읽기만)
+    const SP = C.SNOW_PUFF, TR = SP && SP.trail, p = S.p; if (!TR || p.mode !== 'floe' || p.air || !p.floe) { S.snowAcc = 0; return; }
+    const f = p.floe, sp = Math.hypot(p.vx, p.vy), bx = sp > 0.05 ? -p.vx / sp : -Math.cos(p.face), by = sp > 0.05 ? -p.vy / sp : -Math.sin(p.face);
+    const one = (k) => { const R = Math.random, a = (R() - 0.5) * 1.2, s2 = lerp(TR.speed[0], TR.speed[1], R()), c = Math.cos(a), sn = Math.sin(a), dx = bx * c - by * sn, dy = bx * sn + by * c;
+      if (S.snow.length >= SP.max) S.snow.shift();
+      S.snow.push({ x: p.x + bx * 0.18, y: p.y + by * 0.12, z: p.z + 0.02, vx: dx * s2 + (f.vx || 0), vy: dy * s2 * 0.6 + (f.vy || 0), vz: lerp(TR.up[0], TR.up[1], R()) * k, t: 0, life: lerp(TR.life[0], TR.life[1], R()), size: lerp(SP.size[0], SP.size[1], R()) * TR.sizeMul }); };
+    S.snow = S.snow || [];
+    if (p.sliding) { S.snowAcc = (S.snowAcc || 0) + TR.rate * (1 + sp * TR.perSpeed) * dt; while (S.snowAcc >= 1) { S.snowAcc -= 1; one(0.5); } }
+    else if (p.stepN != null && p.stepN !== S.snowStep) { S.snowStep = p.stepN; if (sp > 0.1) { const n = 2 + (Math.random() < 0.5 ? 1 : 0); for (let i = 0; i < n; i++) one(1); } }
+  }
   function stepSnow(dt) {
+    snowTrail(dt);
     const SP = C.SNOW_PUFF; if (!SP || !S.snow) return;
     const k = Math.exp(-SP.drag * dt);
     const sw = SP.swirl || 0;
@@ -4650,7 +4698,12 @@
     if (!FA || !FA.enabled || !window.FOREST_ART) { faState = false; return null; }
     if (!faState) { const D = window.FOREST_ART; faState = { imgs: ['bg', 'front'].map((k) => { const im = new Image(); im.src = D[k].img; return im; }) }; }
     if (!faState.imgs.every((im) => im.complete && im.naturalWidth)) return null;
-    faState.bg = faState.imgs[0]; faState.front = faState.imgs[1]; faState.ready = true; return faState;   // 밤빛·끝 투명은 tools/forest_art/build.py 에서 미리 입힘
+    // 메모리: 배경 원화는 원본(2576px)을 키워 만든 큰 그림이라, 원본 정보량보다 큰 만큼만 줄여 한 번 캔버스에 담고 원래 그림·글자 데이터는 놓아줌 (아이패드에서 메모리 부족으로 페이지가 새로 고쳐지지 않게)
+    const k = clamp(FA.texScale || 1, 0.2, 1), im0 = faState.imgs[0];
+    if (k < 1) { const c = document.createElement('canvas'); c.width = Math.round(im0.naturalWidth * k); c.height = Math.round(im0.naturalHeight * k); const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im0, 0, 0, c.width, c.height); faState.bg = c; im0.src = ''; }
+    else faState.bg = im0;
+    faState.k = { bg: k < 1 ? faState.bg.width / window.FOREST_ART.bg.w : 1, front: 1 };
+    faState.front = faState.imgs[1]; faState.ready = true; window.FOREST_ART.bg.img = null; window.FOREST_ART.front.img = null; return faState;   // 밤빛·끝 투명은 tools/forest_art/build.py 에서 미리 입힘
   }
   // 원본 px → 월드: 굴 입구에서 안쪽 거리 a · 땅선 위 높이 h
   const faA = (X) => (FA.holeX - X) / FA.ppu, faH = (Y, X) => (FA.pathY - Y) / FA.ppu - (X != null && FA.shoreDrop ? lerp(FA.drop || 0, FA.shoreDrop[2], smooth(FA.shoreDrop[0], FA.shoreDrop[1], X)) : (FA.drop || 0));   // 해안 쪽 끝(X 큰 쪽)은 더 내려 바위 뒤에 앉힘   // 그림 판 기준 = 그림 속 굴 입구 (S.bur.hx). drop: 아래로 내림 (월드)   // shift: 해안 쪽(−)으로 옮김 · drop: 아래로 내림 (월드)
@@ -4783,7 +4836,7 @@
       const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb); xa = xb;
       if (x1 < -20 || x0 > W + 20 || p0[2] < rig.near || x1 - x0 < 0.01) continue;
       const sx0 = xb > x0 + 1e-6 ? tx0 : tx0;   // (좌우 뒤집힘 없음: 섬은 화면 왼쪽)
-      const yt = Math.round(p0[1] * DPR) / DPR; ctx.drawImage(cv, sx0, 0, tw, CH, x0, yt, x1 - x0, p1[1] - yt);
+      const yt = Math.round(p0[1] * DPR) / DPR, kk = A.k ? A.k[key] : 1; ctx.drawImage(cv, sx0 * kk, 0, tw * kk, CH * kk, x0, yt, x1 - x0, p1[1] - yt);
     }
     return true;
   }
@@ -5011,6 +5064,7 @@
     B.deco = deco;
   }
   function startUnder() {
+    zoomCv.width = zoomCv.height = 1;   // 굴 확대에 쓴 화면 크기 캔버스 놓아줌
     const B = S.bur, p = S.p, V = BUR.cave;
     B.under = true; B.phase = 'slide'; B.t = 0; B.hidePen = false; B.fade = 1;
     B.us = V.startS; B.uv = V.startSpeed; B.uy = caveFloor(B.us); B.cs = B.us + V.lead; B.cy = B.uy; B.drops = []; B.rips = []; B.petal = null; B.pose = null; B.uvx = 0;
@@ -5171,11 +5225,13 @@
         if (qGood > Q.upAfter && (S.qTier || 0) > 0) { S.qTier--; qGood = 0; }
       } }
     acc += Math.min(real, 0.1);
+    requestAnimationFrame(frame);   // 먼저 다음 프레임을 걸어 둠: 이번 프레임에 예외가 나도 게임이 멈추거나 초기화되지 않음
     let n = 0;
-    while (acc >= STEP && n < 6) { step(STEP); acc -= STEP; n++; }
+    try { while (acc >= STEP && n < 6) { step(STEP); acc -= STEP; n++; } }
+    catch (err) { acc = 0; if (!S.loopErr || S.loopErr !== String(err)) { S.loopErr = String(err); console.error('step', err); } }
     if (n === 6) acc = 0;
-    draw(real);
-    requestAnimationFrame(frame);
+    try { draw(real); }
+    catch (err) { try { ctx.restore(); } catch (_) {} ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (!S.drawErr || S.drawErr !== String(err)) { S.drawErr = String(err); console.error('draw', err); } }
   }
 
   resize();
