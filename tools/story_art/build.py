@@ -27,6 +27,8 @@ for key, S in SRC.items():
             tiles.append(dict(x0=x0, y0=y0, x1=x1, y1=y1, px=px0, py=py0, imgParts=['data:image/webp;base64,'] + chunks(b)))
     out[key] = dict(w=W0, h=H0, k=w / W0, tiles=tiles)   # w,h = 원본 좌표 (설정의 좌표는 원본 px) · k = 저장 배율
     print(key, (W0, H0), '->', (w, h), len(tiles), 'tiles', round(sum(len(''.join(t['imgParts'])) for t in tiles) / 1024), 'KB')
-js = '// 자동 생성: tools/story_art/build.py (assets/story). 이야기 장면 배경 타일. imgParts 를 이어 붙이면 그림 data URI\nwindow.STORY_ART = ' + json.dumps(out) + ';\n{ for (const k in window.STORY_ART) for (const t of window.STORY_ART[k].tiles) { t.img = t.imgParts.join(""); delete t.imgParts; } }\n'
+pim = Image.open('assets/story/peach.png'); buf = io.BytesIO(); pim.save(buf, 'WEBP', quality=92, method=6, lossless=False)
+out['peach'] = dict(w=pim.width, h=pim.height, ox=1754, oy=3070, imgParts=['data:image/webp;base64,'] + chunks(base64.b64encode(buf.getvalue()).decode()))   # 복숭아 (섬 그림 원본 px 위치 ox,oy 에 매달림)
+js = '// 자동 생성: tools/story_art/build.py (assets/story). 이야기 장면 배경 타일. imgParts 를 이어 붙이면 그림 data URI\nwindow.STORY_ART = ' + json.dumps(out) + ';\n{ const A = window.STORY_ART; for (const k in A) { if (A[k].tiles) for (const t of A[k].tiles) { t.img = t.imgParts.join(""); delete t.imgParts; } } A.peach.img = A.peach.imgParts.join(""); delete A.peach.imgParts; }\n'
 assert OLD not in js.lower()
 open('story_art.js', 'w').write(js)
