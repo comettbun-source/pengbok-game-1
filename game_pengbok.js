@@ -4954,7 +4954,14 @@
     G.save(); G.setTransform(1, 0, 0, 1, 0, 0);
     // 검정 → 옅게: 폭이 좁을수록 많이 겹쳐 가장자리는 거의 검고 안쪽으로 부드럽게 사라짐
     const n = F.band.steps, ai = 1 - Math.pow(1 - F.band.alpha * shk, 1 / n);
-    for (let i = 0; i < n; i++) { crescent(F.band.width * hp * Math.pow(1 - i / n, F.band.curve || 1)); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); }
+    const hullB = F.hole2 ? holeHull() : null;
+    if (hullB) {   // 굴 입구 테두리 곡선을 따라: 굴 속 영역을 몸 쪽으로 조금씩 민 띠를 겹침 → 테두리에서 검고 몸 쪽으로 매끄럽게 옅어짐 (몸 윤곽의 턱이 생기지 않게)
+      const ta = deg(F.tilt || 0), ex = -Math.cos(ta), ey = -Math.sin(ta);
+      for (let i = 0; i < n; i++) { const d = F.band.width * hp * Math.pow(1 - i / n, F.band.curve || 1);
+        T.setTransform(1, 0, 0, 1, 0, 0); T.globalCompositeOperation = 'source-over'; T.globalAlpha = 1; T.clearRect(0, 0, size, size); T.setTransform(DPR, 0, 0, DPR, R * DPR, R * DPR);
+        T.fillStyle = `rgb(${col})`; hullPath(T, hullB, c[0] + ex * d, c[1] + ey * d); T.fill('evenodd'); T.setTransform(1, 0, 0, 1, 0, 0);
+        G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); } }
+    else for (let i = 0; i < n; i++) { crescent(F.band.width * hp * Math.pow(1 - i / n, F.band.curve || 1)); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = ai; G.drawImage(stRimCv, 0, 0); }
     if (F.rim && F.rim.width > 0) { crescent(F.rim.width * hp); G.globalCompositeOperation = 'source-atop'; G.globalAlpha = F.rim.alpha * shk; G.drawImage(stRimCv, 0, 0); }   // (선택) 가장자리 또렷한 선
     G.restore();
     let k = 1, al = 1; if (B.phase === 'pop') { const uu = clamp(B.t / BUR.popTime, 0, 1); k = 1 - 0.7 * uu * uu; al = 1 - smooth(0.3, 1, uu); }
