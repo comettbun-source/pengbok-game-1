@@ -602,6 +602,7 @@ const ISLAND_TERRAIN = {
   zoneColorBlend: 2.5,        // 지면 색만: 경계 양쪽으로 이어지는 폭 (모래 → 숲 바닥이 선 없이 넘어가게)
   // 나무: 해변 바로 뒤 키 큰 야자수 줄 → 덤불 → 빽빽한 정글 (임시 도형). 뭉쳐서 자람(cluster)
   trees: {
+    enabled: false,           // 3D 나무·덤불 안 씀 (그림 숲만). removeAllTrees 와 함께
     seed: 314, laneGap: 1.4, back: 26,
     cluster: { scale: 0.22, low: 0.35, high: 0.75, gain: 1.4 },   // 군락 노이즈: 이 범위에서 밀도가 확 올라감
     palm: { d: [4.6, 13], peak: 6.8, density: 0.32, height: [3.6, 5.4], lean: 0.9, fronds: 9, frondLen: [1.5, 2.3] },   // 해변 가장자리 야자수 (가까이·크게, 잎이 화면 안에 보이는 높이)
@@ -784,7 +785,6 @@ const BAKE = {
   batch: true,                // 해안 물막·파도 띠: 같은 층·같은 진하기 사각형을 경로 하나로 묶어 한 번에 칠함 (호출 수천 → 수십)
   batchMod: 4,                // 이웃 구간을 몇 개의 묶음으로 나눌지 (맞닿은·겹친 조각은 원래처럼 따로 칠해 화면이 같게)
   clip: true, clipMargin: 4,  // 저해상도 오프스크린을 화면에 얹을 때 실제로 그린 부분만 (보간 여백 4px 포함 → 결과 같음)
-  bitmap: true,               // 큰 배경 그림을 바뀌지 않는 ImageBitmap 으로 (그릴 때마다 축소본을 다시 만들지 않게)
   glow: true,                 // 숲 어둠의 빛 구멍 등 둥근 빛: 매 프레임 그라데이션 대신 구워 둔 스프라이트
   atlasSizes: { glow: 256 },  // 구운 스프라이트 한 변 (px)
   tileSize: 1024, tileCount: 4,   // 반복 무늬 타일 (바다 무늬용 예약)
@@ -920,7 +920,7 @@ const FOREST_ART = {
   // 그림 판 뒤(먼 숲·하늘·산): 멀리 있는 것처럼 흐리게(축소 배율, 작을수록 흐림) + 밤 안개로 옅게
   behind: null,   /* 그림 뒤 흐림 끔 (예: { blur: 0.1, haze: 0.4, hazeColor: [16, 22, 34] }) */
   stuck: { hole: { cx: 1411, cy: 1886, a: 123, b: 60, deg: 14 }, fill: 1.25, out: 1.12, drop: 0.05, maskA: 1.18, maskB: 1.45, fade: 0.45, pushPx: 3, shade: 0.42, shadeHole: 0.7 },   /* shade: 전체 어둡게 · shadeHole: 구멍 쪽 더 어둡게 */   // 끼인 펭귄: 그림 속 구멍 타원(원본 px: 중심·길이·높이·기울기) 안에 · fill 몸 높이/구멍 높이 · out 엉덩이가 구멍 끝을 넘는 정도 · mask 오리는 타원 크기 · fade 머리 쪽 어둠
-  texScale: 0.6,              // 메모리: 배경 그림을 불러온 뒤 이 배율로 한 번 줄여 담음 (원본 2576px 을 2.45배 키운 그림이라 0.6 이어도 원본 해상도보다 큼 → 화질 손실 없음, 92MB → 33MB)
+  edgeCover: { color: [7, 9, 13], fade: 0.08 },   // 그림 안쪽 끝 너머를 숲 어둠 색으로 덮음 (fade: 경계 부드러움, 화면 폭 비율). 배경은 빌드에서 가로 4타일 (texScale 축소 없음)
   nearFogKeep: 0.1,
   removeAllTrees: true,       // 원래 3D 나무·덤불은 모두 없앰 (그림 숲만)
   mist: null && { count: 7, alpha: 0.13, speed: [0.12, 0.3], len: [4, 9], height: [0.1, 0.9], thick: [0.35, 0.8] },   // 그림 위 낮은 안개 띠: 개수 · 진하기 · 흐르는 속도 · 길이 · 땅 위 높이 · 두께           // 그림 판 위를 지나가는 가까운 안개 덩이는 이 정도만 남김 (사용자 그림은 흐리게 하지 않음)

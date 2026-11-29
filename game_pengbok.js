@@ -10,6 +10,7 @@
     const qs = new URLSearchParams(location.search);
     const wp = qs.get('water'); if (wp && C.WATER_PRESETS[wp]) C.water = C.WATER_PRESETS[wp];
     if (qs.get('debug') === 'terrain') C.debugTerrain = true;
+    if (qs.get('debug') === 'art') C.debugArt = true;   // ?debug=art : 그림 숲 로딩 상태를 1초마다 로그 + 화면 구석 표시
     const bk = qs.get('bake'); if (bk === 'off' && C.BAKE) C.BAKE.enabled = false; if (bk === 'export') C.bakeExport = true;   // ?bake=off : 굽기 끔 (원래 경로) · ?bake=export : 구운 스프라이트를 PNG 로   // ?debug=terrain : 지형 디버그 오버레이
     const lf = qs.get('lf'); if (lf && C.LAND_FIREFLY && C.LAND_FIREFLY.presets[lf]) C.LAND_FIREFLY.preset = lf;   // ?lf=blue : 땅 반딧불이 색 비교
     const q = qs.get('cfg');
@@ -627,7 +628,7 @@
     // 나무: 해변 바로 뒤 야자수 줄 · 덤불 · 정글. 군락 노이즈로 뭉쳐 자람
     const T = IT.trees, rr = rng(T.seed), laneY = C.lane ? C.lane.y : 0, CL = T.cluster;
     const clump = (x, y) => 1 + CL.gain * smooth(CL.low, CL.high, 0.5 + 0.5 * noise2(x * CL.scale + 5.3, y * CL.scale - 2.1));
-    const put = (type, d, y, extra) => { const x = is.shoreAt(y) + is.side * d; S.trees.push(Object.assign({ type, x, y, d }, extra)); };
+    const put = T.enabled === false ? () => {} : (type, d, y, extra) => { const x = is.shoreAt(y) + is.side * d; S.trees.push(Object.assign({ type, x, y, d }, extra)); };   // trees.enabled false: 3D 나무·덤불 안 만듦 (그림 숲만)
     for (let d = T.palm.d[0]; d < IT.ground.maxDist; d += 0.5) {
       for (let y = laneY - T.laneGap; y > laneY - T.back; y -= 0.5) {
         const xx = is.shoreAt(y) + is.side * d, cl = clump(xx, y), jy = y + (rr() - 0.5) * 0.4, jd = d + (rr() - 0.5) * 0.45;
@@ -4727,18 +4728,62 @@
   const burX = (a) => S.bur.hx + S.bur.side * a;
   // ── 해안~땅굴 배경 원화: 굴 입구에 맞춰 이동 선 바로 뒤에 세운 그림 판 (밤빛은 처음 한 번 입힘) ──────
   const FA = C.FOREST_ART; let faState = null;
+  // 로딩: 배경은 가로 타일(빌드에서 4장, 각 4096px 이하)마다 Image → decode() → ImageBitmap. 한 장짜리 큰 디코딩·큰 캔버스 없음 (아이패드 사파리 메모리)
+  // 실패·8초 타임아웃이면 한 번 다시 시도, 그래도 안 되면 콘솔과 화면 구석에 이유. 원본 글자 데이터는 첫 정상 렌더 뒤에만 비움 ('처음으로' 뒤에도 디코딩된 그림 재사용)
+  const FA_TIMEOUT = 8000;
+  function artNote(msg) {
+    try { console.error('[forest art]', msg); let el = document.getElementById('artNote');
+      if (!el) { el = document.createElement('div'); el.id = 'artNote'; el.style.cssText = 'position:fixed;left:6px;bottom:6px;max-width:60vw;font:11px/1.35 monospace;color:#fbb;background:rgba(0,0,0,0.55);padding:3px 6px;z-index:21;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(el); }
+      el.textContent = (el.textContent ? el.textContent + '\n' : '') + '그림 숲: ' + msg; } catch (_) {}
+  }
+  function loadArtPart(name, src, tries) {   // → Promise<ImageBitmap | Image>
+    return new Promise((res, rej) => {
+      const im = new Image(); let done = false; const t0 = performance.now();
+      const fail = (why) => { if (done) return; done = true; clearTimeout(to); im.onload = im.onerror = null; rej(new Error(name + ': ' + why + ' (' + Math.round(performance.now() - t0) + 'ms)')); };
+      const to = setTimeout(() => fail('timeout ' + FA_TIMEOUT + 'ms'), FA_TIMEOUT);
+      im.onerror = () => fail('decode error');
+      im.onload = () => {
+        if (done) return; const dec = im.decode ? im.decode() : Promise.resolve();
+        dec.then(() => (window.createImageBitmap ? createImageBitmap(im).catch(() => im) : im)).then((bm) => {
+          if (done) return; if (!bm || !(bm.width || bm.naturalWidth)) { fail('empty image'); return; }
+          done = true; clearTimeout(to); im.onload = im.onerror = null; res(bm);
+        }, (e) => fail('decode() ' + (e && e.message ? e.message : e)));
+      };
+      im.src = src;
+    }).catch((e) => { if (tries > 0) { console.warn('[forest art] retry', e.message); return loadArtPart(name, src, tries - 1); } throw e; });
+  }
   function forestArt() {
     if (faState === false) return null; if (faState && faState.ready) return faState;
     if (!FA || !FA.enabled || !window.FOREST_ART) { faState = false; return null; }
-    if (!faState) { const D = window.FOREST_ART; faState = { imgs: ['bg', 'front'].map((k) => { const im = new Image(); im.src = D[k].img; return im; }) }; }
-    if (!faState.imgs.every((im) => im.complete && im.naturalWidth)) return null;
-    // 메모리: 배경 원화는 원본(2576px)을 키워 만든 큰 그림이라, 원본 정보량보다 큰 만큼만 줄여 한 번 캔버스에 담고 원래 그림·글자 데이터는 놓아줌 (아이패드에서 메모리 부족으로 페이지가 새로 고쳐지지 않게)
-    const k = clamp(FA.texScale || 1, 0.2, 1), im0 = faState.imgs[0];
-    if (k < 1) { const c = document.createElement('canvas'); c.width = Math.round(im0.naturalWidth * k); c.height = Math.round(im0.naturalHeight * k); const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im0, 0, 0, c.width, c.height); faState.bg = c; im0.src = '';
-      if (C.BAKE && C.BAKE.enabled && C.BAKE.bitmap && window.createImageBitmap) { const st = faState; createImageBitmap(c).then((bm) => { st.bgCv = c; st.bg = bm; c.width = c.height = 1; }).catch(() => {}); } }   /* 바뀌지 않는 비트맵으로 (브라우저가 축소본을 한 번만 만듦) */
-    else faState.bg = im0;
-    faState.k = { bg: k < 1 ? faState.bg.width / window.FOREST_ART.bg.w : 1, front: 1 };
-    faState.front = faState.imgs[1]; faState.ready = true; window.FOREST_ART.bg.img = null; window.FOREST_ART.front.img = null; return faState;   // 밤빛·끝 투명은 tools/forest_art/build.py 에서 미리 입힘
+    if (!faState) {
+      const D = window.FOREST_ART, st = faState = { err: [], t0: performance.now(), loading: true };
+      if (!D.bg || !D.bg.tiles || !D.front) { st.err.push('no data'); artNote('그림 데이터 없음 (forest_art.js)'); faState = false; return null; }
+      const parts = [...D.bg.tiles.map((t, i) => loadArtPart('bg' + i, t.img, 1)), loadArtPart('front', D.front.img, 1)];
+      Promise.all(parts).then((bms) => {
+        st.tiles = D.bg.tiles.map((t, i) => ({ x0: t.x0, x1: t.x1, px: t.px, img: bms[i] })); st.front = bms[bms.length - 1];
+        st.loadMs = Math.round(performance.now() - st.t0); st.readyAt = Math.round(performance.now()); st.loading = false; st.ready = true;
+      }, (e) => { st.loading = false; st.err.push(e.message); artNote(e.message); });
+      return null;
+    }
+    return null;
+  }
+  function artRendered() {   // 첫 정상 렌더 뒤: 원본 글자(base64) 데이터를 놓아줌 (디코딩된 그림은 faState 에 남아 '처음으로' 뒤에도 그대로)
+    if (!faState || faState.freed) return; faState.freed = true; faState.firstDrawMs = Math.round(performance.now() - faState.t0); faState.firstDrawAt = Math.round(performance.now());
+    const D = window.FOREST_ART; if (D) { for (const t of D.bg.tiles) t.img = null; D.front.img = null; }
+  }
+  function drawArtSrc(A, key, sx, sw, sh, dx, dy, dw, dh) {   // 그림 원본 x 구간 [sx, sx+sw) → 화면 사각형. 배경은 타일 경계에서 나눠 그림
+    if (key !== 'bg') { ctx.drawImage(A.front, sx, 0, sw, sh, dx, dy, dw, dh); return; }
+    const e = sx + sw;
+    for (const t of A.tiles) { const a = Math.max(sx, t.x0), b = Math.min(e, t.x1); if (b <= a) continue;
+      ctx.drawImage(t.img, a - t.px, 0, b - a, sh, dx + (a - sx) / sw * dw, dy, (b - a) / sw * dw, dh); }
+  }
+  function artDiag() {   // ?debug=art 진단 값
+    const st = faState, D = window.FOREST_ART, out = { state: st === null ? 'null' : st === false ? 'false' : st.ready ? 'ready' : 'loading' };
+    if (st) { out.err = st.err; out.loadMs = st.loadMs; out.readyAt = st.readyAt; out.firstDrawAt = st.firstDrawAt; out.firstDrawMs = st.firstDrawMs; if (st.tiles) out.tiles = st.tiles.map((t) => [t.img.width, t.img.height, t.img.constructor && t.img.constructor.name]); if (st.front) out.front = [st.front.width, st.front.height]; }
+    out.dataLeft = D ? { bg: D.bg.tiles.filter((t) => t.img).length, front: !!(D.front && D.front.img) } : null;
+    const B = S.bur; if (B && IT) { const c = camSpace(B.hx, B.hy, 0), sp = forestArt() ? forestSpan() : [BUR.mound.len + 2, -2];
+      out.bur = { phase: B.phase, under: !!B.under, c1: +c[1].toFixed(2), nearCut: +(rig.near + 0.3).toFixed(2), view: IT.ground.view, e0: Math.round(project(burX(sp[0]), B.hy, 0)[0]), e1: Math.round(project(burX(sp[1]), B.hy, 0)[0]), W: Math.round(W) }; }
+    out.d = IT && S.islands[0] ? +inlandDist(S.p.x, S.p.y).toFixed(2) : null; return out;
   }
   // 원본 px → 월드: 굴 입구에서 안쪽 거리 a · 땅선 위 높이 h
   const faA = (X) => (FA.holeX - X) / FA.ppu, faH = (Y, X) => (FA.pathY - Y) / FA.ppu - (X != null && FA.shoreDrop ? lerp(FA.drop || 0, FA.shoreDrop[2], smooth(FA.shoreDrop[0], FA.shoreDrop[1], X)) : (FA.drop || 0));   // 해안 쪽 끝(X 큰 쪽)은 더 내려 바위 뒤에 앉힘   // 그림 판 기준 = 그림 속 굴 입구 (S.bur.hx). drop: 아래로 내림 (월드)   // shift: 해안 쪽(−)으로 옮김 · drop: 아래로 내림 (월드)
@@ -4868,7 +4913,7 @@
   }
   function drawForestLayer(key, depth) {   // 세로 띠마다 그 자리 땅 높이에 맞춰 그림
     const A = forestArt(); if (!A) return false;
-    const B = S.bur, D = window.FOREST_ART, L = D[key], cv = A[key], sc = D.scale, ppu = pxPerUnit(depth), CW = L.w, CH = L.h;
+    const B = S.bur, D = window.FOREST_ART, L = D[key], sc = D.scale, ppu = pxPerUnit(depth), CW = L.w, CH = L.h;
     ctx.imageSmoothingEnabled = true;
     if (key === 'bg') { const e0 = project(burX(faA(0)), B.hy, 0)[0], e1 = project(burX(faA(D.srcW)), B.hy, 0)[0]; S.faRect = [Math.min(e0, e1), Math.max(e0, e1), S.time]; }
     const xs = (X) => Math.round(faScreen(X, FA.pathY)[0] * DPR) / DPR;   // 띠 경계: 이웃 띠와 같은 기기 픽셀 (겹침·틈 없음 → 세로 줄 없음)
@@ -4880,8 +4925,9 @@
       const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb); xa = xb;
       if (x1 < -20 || x0 > W + 20 || p0[2] < rig.near || x1 - x0 < 0.01) continue;
       const sx0 = xb > x0 + 1e-6 ? tx0 : tx0;   // (좌우 뒤집힘 없음: 섬은 화면 왼쪽)
-      const yt = Math.round(p0[1] * DPR) / DPR, kk = A.k ? A.k[key] : 1; ctx.drawImage(cv, sx0 * kk, 0, tw * kk, CH * kk, x0, yt, x1 - x0, p1[1] - yt);
+      const yt = Math.round(p0[1] * DPR) / DPR; drawArtSrc(A, key, sx0, tw, CH, x0, yt, x1 - x0, p1[1] - yt);
     }
+    if (key === 'bg') artRendered();
     return true;
   }
   const penA = () => S.bur.side * (S.p.x - S.bur.hx);
@@ -4994,19 +5040,33 @@
   }
   // 그림: 뒤(줄기 · 구멍 안 어둠) — 펭귄보다 먼저, 앞(뿌리 둔덕 · 뿌리 · 테두리 빛 · 흙 부스러기) — 끼어 있으면 펭귄 뒤에 그려 몸을 가림
   function burrowItems(items, pd) {
-    const B = S.bur; if (!B || B.under) return;
-    const c = camSpace(B.hx, B.hy, 0); if (c[1] < rig.near + 0.3 || c[1] > IT.ground.view) return;
-    const [sa0, sa1] = forestArt() ? forestSpan() : [BUR.mound.len + 2, -2], e0 = project(burX(sa0), B.hy, 0)[0], e1 = project(burX(sa1), B.hy, 0)[0];
-    if (Math.max(e0, e1) < -40 || Math.min(e0, e1) > W + 40) return;
+    const B = S.bur; if (!B || B.under) return;   // 그림 숲은 굴 안(지하)으로 들어간 뒤에만 숨김
+    const c = camSpace(B.hx, B.hy, 0); if (c[1] < rig.near + 0.3) return;   // 카메라 뒤
+    const art = forestArt();
+    if (art) {   // 그림 판: 굴 상태(phase)·굴까지 거리와 무관하게 해안 도착부터 항상. 화면 밖일 때만 생략
+      const [sa0, sa1] = forestSpan(), e0 = project(burX(sa0), B.hy, 0)[0], e1 = project(burX(sa1), B.hy, 0)[0];
+      if (!(Math.max(e0, e1) < -40 || Math.min(e0, e1) > W + 40)) {
+        let bd = Math.max(c[1], pd + 0.06); for (const r of S.rocks || []) bd = Math.max(bd, camSpace(r.x, r.y, 0)[1] + 0.05);   // 그림 판은 해안 바위 뒤에
+        items.push({ d: bd, clearFog: true, draw: () => drawBurrowBack(c[1]) });   // 그림 판은 먼 안개 층 위에 (흐려지지 않게)
+        items.push({ d: pd + 0.02, draw: () => drawForestDark(c[1]) });   // 숲 어둠: 그림·바위·땅까지 덮고 펭귄 바로 앞에서 (펭귄은 밝게)
+      }
+    }
+    if (c[1] > IT.ground.view) return;   // 아래는 굴 자체 (앞 레이어 · 그림이 없을 때의 둔덕)
     const front = !!BUR_LOCK[B.phase];
-    let bd = Math.max(c[1], pd + 0.06); if (forestArt()) for (const r of S.rocks || []) bd = Math.max(bd, camSpace(r.x, r.y, 0)[1] + 0.05);   // 그림 판은 해안 바위 뒤에
-    items.push({ d: bd, clearFog: !!forestArt(), draw: () => drawBurrowBack(c[1]) });
-    if (forestArt()) items.push({ d: pd + 0.02, draw: () => drawForestDark(c[1]) });   // 숲 어둠: 그림·바위·땅까지 덮고 펭귄 바로 앞에서 (펭귄은 밝게)   // 그림 판은 먼 안개 층 위에 (흐려지지 않게)
+    if (!art) { const e0 = project(burX(BUR.mound.len + 2), B.hy, 0)[0], e1 = project(burX(-2), B.hy, 0)[0]; if (Math.max(e0, e1) < -40 || Math.min(e0, e1) > W + 40) return;
+      items.push({ d: Math.max(c[1], pd + 0.06), draw: () => drawBurrowBack(c[1]) }); }
     items.push({ d: front ? pd - 0.06 : Math.max(c[1], pd + 0.04), draw: () => drawBurrowFront(c[1]) });
+  }
+  // 그림 안쪽 끝 너머: 빈 땅이 드러나지 않게 숲 어둠 색으로 덮고 끝은 부드럽게 (FOREST_ART.edgeCover)
+  function drawArtEdgeCover() {
+    const EC = FA.edgeCover; if (!EC) return; const B = S.bur, ex = project(burX(faA(0)), B.hy, 0)[0], fw = EC.fade * W;
+    if (ex + fw < 0) return; const col = EC.color.join(','), x1 = Math.min(W, ex + fw);
+    ctx.globalAlpha = 1; if (ex > 0) { ctx.fillStyle = `rgb(${col})`; ctx.fillRect(0, 0, Math.min(W, ex) + 0.5, H); }
+    const g = ctx.createLinearGradient(ex, 0, ex + fw, 0); g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(1, `rgba(${col},0)`); ctx.fillStyle = g; ctx.fillRect(Math.max(0, ex), 0, x1 - Math.max(0, ex), H);
   }
   function burPoly(pts) { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); }
   function drawBurrowBack(depth) {
-    if (forestArt()) { blurBehindForest(depth); drawForestLayer('bg', depth); drawForestMist(depth); return; }   // 배경 원화가 있으면 그것으로 (언덕·굴 포함), 그 뒤 것은 흐리게
+    if (forestArt()) { blurBehindForest(depth); drawForestLayer('bg', depth); drawArtEdgeCover(); drawForestMist(depth); return; }   // 배경 원화가 있으면 그것으로 (언덕·굴 포함), 그 뒤 것은 흐리게
     const B = S.bur, M = BUR.mound, K = BUR.color, fog = fogAt(depth), ppu = pxPerUnit(depth), sh = BUR.slotH;
     // 큰 나무 줄기 (뿌리 둔덕 위로 화면 밖까지)
     const tb = burPt(BUR.trunk.a, M.h * 0.7), tt = burPt(BUR.trunk.a + 0.25, 14), tw = BUR.trunk.w * ppu;
@@ -5303,5 +5363,7 @@
   reset();
   requestAnimationFrame(frame);
 
-  window.__game = { faScreen: (X, Y) => faScreen(X, Y), reliefOff: 1, drawPenguinFigure, penguinView, surfaceAt, get sim() { return sim; }, drawFrame: () => draw(1 / 60), step, keys, STEP, penScale, floeTopAt, terrainHeightAt, depthAt, S, C, cam, layout, pointers, project, reset, screenDirToWorld, lum, activeFloes, jumpMaxDist };
+  if (C.debugArt) { const box = document.createElement('div'); box.style.cssText = 'position:fixed;right:6px;bottom:6px;max-width:46vw;font:10px/1.3 monospace;color:#9fe;background:rgba(0,0,0,0.6);padding:4px 6px;z-index:20;pointer-events:none;white-space:pre-wrap';
+    document.body.appendChild(box); setInterval(() => { try { const d = artDiag(); console.log('[art]', JSON.stringify(d)); box.textContent = JSON.stringify(d, null, 0); } catch (e) { box.textContent = 'artDiag error ' + e; } }, 1000); }
+  window.__game = { artDiag, faScreen: (X, Y) => faScreen(X, Y), reliefOff: 1, drawPenguinFigure, penguinView, surfaceAt, get sim() { return sim; }, drawFrame: () => draw(1 / 60), step, keys, STEP, penScale, floeTopAt, terrainHeightAt, depthAt, S, C, cam, layout, pointers, project, reset, screenDirToWorld, lum, activeFloes, jumpMaxDist };
 })();

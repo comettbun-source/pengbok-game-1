@@ -109,6 +109,15 @@ for key, src in [('bg', 'assets/forest_bg.png'), ('front', 'assets/forest_front.
     buf = io.BytesIO(); sm.save(buf, 'WEBP', quality=q, method=6); b64 = base64.b64encode(buf.getvalue()).decode()
     out[key] = dict(img='data:image/webp;base64,' + b64, w=sm.width, h=sm.height, ox=ox * S, oy=oy * S)
     print(key, sm.size, round(len(b64) / 1024), 'KB', 'q', q)
+    if key == 'bg':   # 아이패드 사파리: 한 장(6802px)으로 디코딩하지 않게 가로 TILES 장(각 4096px 이하)으로 쪼갬. 이웃과 TILE_PAD px 겹쳐 띠 경계 보간에 틈이 없게
+        TILES, TILE_PAD = 4, 8; tw = -(-sm.width // TILES); tiles = []
+        for i in range(TILES):
+            x0, x1 = i * tw, min(sm.width, (i + 1) * tw); px0, px1 = max(0, x0 - TILE_PAD), min(sm.width, x1 + TILE_PAD)
+            assert px1 - px0 <= 4096
+            tb = io.BytesIO(); sm.crop((px0, 0, px1, sm.height)).save(tb, 'WEBP', quality=q, method=6)
+            tiles.append(dict(x0=x0, x1=x1, px=px0, w=px1 - px0, img='data:image/webp;base64,' + base64.b64encode(tb.getvalue()).decode()))
+            print('  tile', i, px0, px1, round(len(tiles[-1]['img']) / 1024), 'KB')
+        out[key]['tiles'] = tiles; del out[key]['img']
 # 굴에 끼인 펭귄 그림 (사용자 그림 IMG_6241·6242 = 바둥 프레임 2장): 그림 영역만 잘라 높이 STUCK_H px 로
 STUCK_H = 260
 stuck = []
@@ -125,10 +134,10 @@ def chunks(b64):
     cuts = [m.start() + 2 for m in re.finditer(OLD, b64, re.I)]; parts = []; p0 = 0
     for c in cuts: parts.append(b64[p0:c]); p0 = c
     parts.append(b64[p0:]); return parts
-for key in ('bg', 'front'):
-    pre, b = out[key]['img'].split(',', 1); out[key]['imgParts'] = [pre + ','] + chunks(b); del out[key]['img']
+for L in out['bg']['tiles'] + [out['front']]:
+    pre, b = L['img'].split(',', 1); L['imgParts'] = [pre + ','] + chunks(b); del L['img']
 for L in out['stuck']:
     pre, b = L['img'].split(',', 1); L['imgParts'] = [pre + ','] + chunks(b); del L['img']
-js = '// 자동 생성: tools/forest_art/build.py (assets/forest_bg.png · forest_front.png). 해안~땅굴 배경 원화. 좌표는 원본 px × scale. imgParts 를 이어 붙이면 그림 data URI\nwindow.FOREST_ART = ' + json.dumps(meta) + ';\nfor (const L of [window.FOREST_ART.bg, window.FOREST_ART.front, ...(window.FOREST_ART.stuck || [])]) { L.img = L.imgParts.join(""); delete L.imgParts; }\n'
+js = '// 자동 생성: tools/forest_art/build.py (assets/forest_bg.png · forest_front.png). 해안~땅굴 배경 원화. 좌표는 원본 px × scale. imgParts 를 이어 붙이면 그림 data URI. 배경은 가로 타일(bg.tiles: x0~x1 = 담당 구간, px = 타일 그림 시작 x)\nwindow.FOREST_ART = ' + json.dumps(meta) + ';\nfor (const L of [...window.FOREST_ART.bg.tiles, window.FOREST_ART.front, ...(window.FOREST_ART.stuck || [])]) { L.img = L.imgParts.join(""); delete L.imgParts; }\n'
 assert OLD not in js.lower()
 open('forest_art.js', 'w').write(js)
