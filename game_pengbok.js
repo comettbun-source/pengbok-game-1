@@ -4757,8 +4757,8 @@
     if (!FA || !FA.enabled || !window.FOREST_ART) { faState = false; return null; }
     if (!faState) {
       const D = window.FOREST_ART, st = faState = { err: [], t0: performance.now(), loading: true };
-      if (!D.bg || !D.bg.tiles || !D.front) { st.err.push('no data'); artNote('그림 데이터 없음 (forest_art.js)'); faState = false; return null; }
-      const parts = [...D.bg.tiles.map((t, i) => loadArtPart('bg' + i, t.img, 1)), loadArtPart('front', D.front.img, 1)];
+      if (!D.bg || !D.bg.tiles) { st.err.push('no data'); artNote('그림 데이터 없음 (forest_art.js)'); faState = false; return null; }
+      const parts = [...D.bg.tiles.map((t, i) => loadArtPart('bg' + i, t.img, 1)), D.front && D.front.img ? loadArtPart('front', D.front.img, 1) : Promise.resolve(null)];   // 굴 앞 레이어(front)는 없어도 됨 (끼인 장면은 stuck 스프라이트)
       Promise.all(parts).then((bms) => {
         st.tiles = D.bg.tiles.map((t, i) => ({ x0: t.x0, x1: t.x1, px: t.px, img: bms[i] })); st.front = bms[bms.length - 1];
         st.loadMs = Math.round(performance.now() - st.t0); st.readyAt = Math.round(performance.now()); st.loading = false; st.ready = true;
@@ -4769,10 +4769,10 @@
   }
   function artRendered() {   // 첫 정상 렌더 뒤: 원본 글자(base64) 데이터를 놓아줌 (디코딩된 그림은 faState 에 남아 '처음으로' 뒤에도 그대로)
     if (!faState || faState.freed) return; faState.freed = true; faState.firstDrawMs = Math.round(performance.now() - faState.t0); faState.firstDrawAt = Math.round(performance.now());
-    const D = window.FOREST_ART; if (D) { for (const t of D.bg.tiles) t.img = null; D.front.img = null; }
+    const D = window.FOREST_ART; if (D) { for (const t of D.bg.tiles) t.img = null; if (D.front) D.front.img = null; }
   }
   function drawArtSrc(A, key, sx, sw, sh, dx, dy, dw, dh) {   // 그림 원본 x 구간 [sx, sx+sw) → 화면 사각형. 배경은 타일 경계에서 나눠 그림
-    if (key !== 'bg') { ctx.drawImage(A.front, sx, 0, sw, sh, dx, dy, dw, dh); return; }
+    if (key !== 'bg') { if (A.front) ctx.drawImage(A.front, sx, 0, sw, sh, dx, dy, dw, dh); return; }
     const e = sx + sw;
     for (const t of A.tiles) { const a = Math.max(sx, t.x0), b = Math.min(e, t.x1); if (b <= a) continue;
       ctx.drawImage(t.img, a - t.px, 0, b - a, sh, dx + (a - sx) / sw * dw, dy, (b - a) / sw * dw, dh); }
@@ -4850,6 +4850,7 @@
   // 굴 앞 레이어도 배경과 같은 어둠으로 (오프스크린에 그려 어둠 마스크를 덮은 뒤 올림)
   const frCv = document.createElement('canvas'), frG = frCv.getContext('2d');
   function drawFrontDark(depth, oy) {
+    const A = forestArt(); if (!A || !A.front) return;   // 굴 앞 레이어 없음 → 건너뜀
     fitCv(frCv, canvas.width, canvas.height); frG.setTransform(1, 0, 0, 1, 0, 0); frG.globalCompositeOperation = 'source-over'; frG.globalAlpha = 1; frG.clearRect(0, 0, frCv.width, frCv.height);
     frG.setTransform(DPR, 0, 0, DPR, 0, DPR * oy); const keep = ctx; ctx = frG; try { drawForestLayer('front', depth); } finally { ctx = keep; }
     if ((S.fdK || 0) > 0.01) { frG.setTransform(1, 0, 0, 1, 0, 0); frG.globalCompositeOperation = 'source-atop'; frG.imageSmoothingEnabled = true; frG.drawImage(fdCv, 0, 0, fdCv.width, fdCv.height, 0, 0, frCv.width, frCv.height); frG.globalCompositeOperation = 'source-over'; }
@@ -4913,7 +4914,7 @@
   }
   function drawForestLayer(key, depth) {   // 세로 띠마다 그 자리 땅 높이에 맞춰 그림
     const A = forestArt(); if (!A) return false;
-    const B = S.bur, D = window.FOREST_ART, L = D[key], sc = D.scale, ppu = pxPerUnit(depth), CW = L.w, CH = L.h;
+    const B = S.bur, D = window.FOREST_ART, L = D[key]; if (!L || (key === 'front' && !A.front)) return false; const sc = D.scale, ppu = pxPerUnit(depth), CW = L.w, CH = L.h;
     ctx.imageSmoothingEnabled = true;
     if (key === 'bg') { const e0 = project(burX(faA(0)), B.hy, 0)[0], e1 = project(burX(faA(D.srcW)), B.hy, 0)[0]; S.faRect = [Math.min(e0, e1), Math.max(e0, e1), S.time]; }
     const xs = (X) => Math.round(faScreen(X, FA.pathY)[0] * DPR) / DPR;   // 띠 경계: 이웃 띠와 같은 기기 픽셀 (겹침·틈 없음 → 세로 줄 없음)
@@ -5080,7 +5081,7 @@
   function drawBurrowFront(depth) {
     const B = S.bur, M = BUR.mound, K = BUR.color, fog = fogAt(depth), ppu = pxPerUnit(depth), sh = BUR.slotH, n = BUR.notch, L = M.len, mh = M.h, lip = M.lip;
     const jig = B.shake > 0 ? Math.sin(S.time * 60) * B.shake * 0.012 : 0;   // 몸부림에 뿌리도 살짝 흔들림
-    if (forestArt()) { if (BUR_LOCK[B.phase] && !stuckReady()) drawFrontDark(depth, jig * ppu * 0.5); /* 끼인 그림이 있으면 앞 레이어는 안 씀 (진입 순간 검은 덩어리처럼 튀어나와서) */ }   // 굴 앞 레이어: 끼어 있을 때 몸 위로 (홈 안쪽만 보임)
+    if (forestArt()) { if (BUR_LOCK[B.phase] && !stuckReady() && forestArt().front) drawFrontDark(depth, jig * ppu * 0.5); /* 끼인 그림이 있으면 앞 레이어는 안 씀 (진입 순간 검은 덩어리처럼 튀어나와서) */ }   // 굴 앞 레이어: 끼어 있을 때 몸 위로 (홈 안쪽만 보임)
     else {
     // 뿌리 둔덕: 구멍 홈은 비우고 (그 안의 펭귄은 보임), 더 안쪽은 흙이 덮음
     const out = [[-0.05, sh + jig], [n, sh * 0.93], [n + 0.12, 0], [L, 0], [L - 0.7, mh * 0.42], [L - 1.4, mh * 0.82], [BUR.trunk.a, mh], [0.75, mh * 0.92], [0.18, sh + lip + 0.08], [-0.18, sh + lip * 0.7 + jig], [-0.24, sh + 0.08 + jig]];

@@ -1,4 +1,4 @@
-# 해안~땅굴 배경 원화 (assets/forest_bg.png 배경 · assets/forest_front.png 굴 앞 레이어) → forest_art.js
+# 해안~땅굴 배경 원화 (assets/forest_bg.png 배경) → forest_art.js. 굴 앞 레이어(forest_front)는 쓰지 않음: 끼인 장면은 stuck 스프라이트가 담당
 # 원본 6614×2345, 펭귄 비율 기준 원본 370px = 월드 1. 줄여서 WebP(투명) data URI 로. 색(밤빛)은 게임에서 FOREST_ART.grade 로 한 번 입힘
 import json, base64, io
 import numpy as np
@@ -83,7 +83,7 @@ def fades(img, key, ox, oy):   # 색은 그대로 두고 알파만: 오른쪽(�
         a[..., :3] = (a[..., :3].astype(np.float32) * k[..., None]).astype(np.uint8)
     a[..., 3] = (al * 255 + 0.5).astype(np.uint8); return Image.fromarray(a, 'RGBA')
 out = {}
-for key, src in [('bg', 'assets/forest_bg.png'), ('front', 'assets/forest_front.png')]:
+for key, src in [('bg', 'assets/forest_bg.png')]:   # ('front', 'assets/forest_front.png') 출력 뺌
     im = Image.open(src).convert('RGBA'); W, H = im.size
     if key == 'bg':
         # 오른쪽 모래 덩어리(x ≥ SAND_X, 걷는 선 위)는 지움 → 해변은 게임 모래로 이어짐
@@ -134,10 +134,10 @@ def chunks(b64):
     cuts = [m.start() + 2 for m in re.finditer(OLD, b64, re.I)]; parts = []; p0 = 0
     for c in cuts: parts.append(b64[p0:c]); p0 = c
     parts.append(b64[p0:]); return parts
-for L in out['bg']['tiles'] + [out['front']]:
+for L in out['bg']['tiles'] + ([out['front']] if 'front' in out else []):
     pre, b = L['img'].split(',', 1); L['imgParts'] = [pre + ','] + chunks(b); del L['img']
 for L in out['stuck']:
     pre, b = L['img'].split(',', 1); L['imgParts'] = [pre + ','] + chunks(b); del L['img']
-js = '// 자동 생성: tools/forest_art/build.py (assets/forest_bg.png · forest_front.png). 해안~땅굴 배경 원화. 좌표는 원본 px × scale. imgParts 를 이어 붙이면 그림 data URI. 배경은 가로 타일(bg.tiles: x0~x1 = 담당 구간, px = 타일 그림 시작 x)\nwindow.FOREST_ART = ' + json.dumps(meta) + ';\nfor (const L of [...window.FOREST_ART.bg.tiles, window.FOREST_ART.front, ...(window.FOREST_ART.stuck || [])]) { L.img = L.imgParts.join(""); delete L.imgParts; }\n'
+js = '// 자동 생성: tools/forest_art/build.py (assets/forest_bg.png). 해안~땅굴 배경 원화. 좌표는 원본 px × scale. imgParts 를 이어 붙이면 그림 data URI. 배경은 가로 타일(bg.tiles: x0~x1 = 담당 구간, px = 타일 그림 시작 x)\nwindow.FOREST_ART = ' + json.dumps(meta) + ';\n{ const F = window.FOREST_ART; for (const L of [...((F.bg && F.bg.tiles) || []), F.front, ...(F.stuck || [])]) { if (!L || !L.imgParts) continue; L.img = L.imgParts.join(""); delete L.imgParts; } }\n'
 assert OLD not in js.lower()
 open('forest_art.js', 'w').write(js)
