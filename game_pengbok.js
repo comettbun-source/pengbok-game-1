@@ -4907,12 +4907,16 @@
     const eg = G.createRadialGradient(0, 0, rr * (SS.edge || 0.75), 0, 0, rr); eg.addColorStop(0, 'rgba(0,0,0,1)'); eg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = eg; G.fillRect(-rr, -rr, rr * 2, rr * 2); G.restore();
     // 머리 쪽(구멍 안쪽)은 어둠 속으로
     G.globalCompositeOperation = 'destination-out';
-    if (SS.hideIn) { const x0 = SS.hideIn[0] * A / 2, x1 = SS.hideIn[1] * A / 2, lg = G.createLinearGradient(x0, 0, x1, 0); lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = lg; G.fillRect(-R, -R, x1 + R, R * 2); }   // 구멍 안쪽 몸 → 그림 속 구멍 어둠으로 사라짐
+    const CT = SS.cut, cutPath = CT ? (g) => { const x = CT.at * A / 2, yt = -hp * 0.75, yb = hp * 0.75, tl = CT.tilt * hp, bl = CT.bulge * hp; g.beginPath(); g.moveTo(-R * 2, yt); g.lineTo(x + tl, yt); g.quadraticCurveTo(x - bl, 0, x - tl, yb); g.lineTo(-R * 2, yb); g.closePath(); } : null;
+    const cutLine = CT ? (g) => { const x = CT.at * A / 2, yt = -hp * 0.75, yb = hp * 0.75, tl = CT.tilt * hp, bl = CT.bulge * hp; g.beginPath(); g.moveTo(x + tl, yt); g.quadraticCurveTo(x - bl, 0, x - tl, yb); } : null;
+    if (CT) { G.fillStyle = '#000'; cutPath(G); G.fill(); }   // 구멍 테두리에서 몸을 또렷하게 자름 (안쪽은 그림 속 구멍 어둠)
+    else if (SS.hideIn) { const x0 = SS.hideIn[0] * A / 2, x1 = SS.hideIn[1] * A / 2, lg = G.createLinearGradient(x0, 0, x1, 0); lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = lg; G.fillRect(-R, -R, x1 + R, R * 2); }   // 구멍 안쪽 몸 → 그림 속 구멍 어둠으로 사라짐
     else { const hx0 = rearX - wp, lg = G.createLinearGradient(hx0, 0, hx0 + wp * SS.fade, 0); lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); G.fillStyle = lg; G.fillRect(-R, -R, hx0 + wp * SS.fade + R, R * 2); }   // 머리 쪽 → 구멍 어둠
     // 검은 명암: 전체를 어둡게 + 구멍 쪽(머리·위)으로 더 어둡게 (밤 굴 속)
     const shk = B.phase === 'stuck' && SS.around ? smooth(0, SS.around.fadeIn, B.t) : 1;   // 끼는 순간 하얀 몸이 구멍 그늘로 0.25초에 걸쳐 어두워짐
     G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(6,7,14,${SS.shade * shk})`; G.fillRect(-R, -R, R * 2, R * 2);
     const dg = G.createLinearGradient(-A / 2, -Bm / 2, A / 2, Bm / 2); dg.addColorStop(0, `rgba(3,3,8,${SS.shadeHole * shk})`); dg.addColorStop(0.65, 'rgba(3,3,8,0)'); G.fillStyle = dg; G.fillRect(-R, -R, R * 2, R * 2);
+    if (CT) { G.lineCap = 'round'; G.strokeStyle = `rgb(${CT.color.join(',')})`; const SD = CT.shadow, n = SD.steps, ai = 1 - Math.pow(1 - SD.alpha * shk, 1 / n); G.globalAlpha = ai; for (let i = 0; i < n; i++) { G.lineWidth = SD.width * hp * 2 * (1 - i / n); cutLine(G); G.stroke(); } G.globalAlpha = 1; }   // 겹칠수록 진해짐: 가장자리 = alpha, 폭 끝 = 0   // 잘린 가장자리 안쪽 좁은 그늘 띠 (벽에 박힌 포인트)
     if (SS.waist) { const wx = A / 2, ww = Math.max(4, wp * 0.35), wg = G.createLinearGradient(wx - ww * 0.4, 0, wx + ww, 0); wg.addColorStop(0, `rgba(2,2,6,${SS.waist * shk})`); wg.addColorStop(1, 'rgba(2,2,6,0)'); G.fillStyle = wg; G.fillRect(-R, -R, R * 2, R * 2); }   // 구멍 테두리에 닿은 허리: 접촉 그늘 (벽에 박힌 느낌)
     G.globalCompositeOperation = 'source-over';
     let k = 1, al = 1; if (B.phase === 'pop') { const u = clamp(B.t / BUR.popTime, 0, 1); k = 1 - 0.7 * u * u; al = 1 - smooth(0.3, 1, u); }
