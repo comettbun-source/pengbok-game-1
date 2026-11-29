@@ -4930,7 +4930,8 @@
       const hull = holeHull(); if (!hull) { drawPenguin(); return; }
       ctx.save(); ctx.beginPath(); ctx.rect(-W, -H, W * 3, H * 3); hull.forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();   // 화면 전체 − (굴 속 − 입구 타원) 만 보이게 (오프스크린 없이 잘라 가볍게)
       if (hull.ell && !F.hideOpening) { hull.ell.forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
-      ctx.clip('evenodd'); try { drawPenguin(); } finally { ctx.restore(); } return;
+      ctx.clip('evenodd'); const ek = B.phase === 'enter' ? smooth(0.4, 1, B.t / BUR.enter.time) : 0; if (ek > 0 && 'filter' in ctx) ctx.filter = `brightness(${(1 - FA.stuck.shade * ek).toFixed(3)})`;   // 들어가면서 끼인 그림과 같은 밝기로 서서히
+      try { drawPenguin(); } finally { ctx.filter = 'none'; ctx.restore(); } return;
     }
     if (!F || !F.headK || !B || !(B.phase === 'enter' || B.phase === 'trip') || !forestArt()) { drawPenguin(); return; }
     const c = faScreen(F.fx, F.fy); if (c[2] < rig.near) { drawPenguin(); return; }
@@ -5030,9 +5031,9 @@
     const B = S.bur, SS = FA.stuck, F = SS.fit, g = stuckGeom(); if (!g) return;
     const fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2, L = window.FOREST_ART.stuck[fi], wp = g.hp * L.w / L.h;
     const imC = (stuckImgs.clean || stuckImgs)[fi], y0b = -g.hp / 2 + F.dy * g.hp, imS = stuckBanded(fi, g, wp, y0b) || (stuckImgs.shaded ? stuckImgs.shaded[fi] : imC);
-    const push = SS.holdPushPx != null && B.phase === 'stuck' && (actionHeld() || B.flapOn) ? SS.holdPushPx * g.sc : 0, sh = burShake(g.hp * 1.6), shk = B.phase === 'stuck' && SS.around ? smooth(0, SS.around.fadeIn, B.t) : 1;
-    let k = 1, al = 1; if (B.phase === 'pop') { const uu = clamp(B.t / BUR.popTime, 0, 1); k = 1 - 0.7 * uu * uu; al = 1 - smooth(0.3, 1, uu); }
-    if (SS.around) { const AR = SS.around, Ho = F.hole2 || SS.hole, ch = faScreen(Ho.cx, Ho.cy), A = Ho.a * g.sc, Bm = Ho.b * g.sc, ka = (B.phase === 'pop' ? al : 1) * smooth(0, AR.fadeIn, B.t + (B.phase === 'pop' ? 9 : 0)), rx = A / 2 * AR.rx, ry = Bm / 2 * AR.ry;   // 박힌 자리 둘레 어둠
+    let push = SS.holdPushPx != null && B.phase === 'stuck' && (actionHeld() || B.flapOn) ? SS.holdPushPx * g.sc : 0; const sh = burShake(g.hp * 1.6), shk = 1;   // 끼는 순간부터 명암 그대로 (밝은 한 프레임 없음)
+    const k = 1, al = 1; if (B.phase === 'pop') { const uu = clamp(B.t / BUR.popTime, 0, 1), H2 = F.hole2; push = (uu * uu) * (wp + (H2 ? H2.a * g.sc : 0) + g.hp * 0.3); }   // 뽁: 작아지지 않고 남은 몸이 굴 속으로 쏙
+    if (SS.around) { const AR = SS.around, Ho = F.hole2 || SS.hole, ch = faScreen(Ho.cx, Ho.cy), A = Ho.a * g.sc, Bm = Ho.b * g.sc, ka = 1, rx = A / 2 * AR.rx, ry = Bm / 2 * AR.ry;   // 박힌 자리 둘레 어둠
       if (ka > 0.01) { ctx.save(); ctx.translate(ch[0], ch[1]); ctx.rotate(Ho.deg * Math.PI / 180); ctx.scale(1, ry / rx); const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx); rg.addColorStop(0, `rgba(2,2,5,${AR.alpha * ka})`); rg.addColorStop(0.55, `rgba(2,2,5,${AR.alpha * 0.6 * ka})`); rg.addColorStop(1, 'rgba(2,2,5,0)'); ctx.fillStyle = rg; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore(); } }
     ctx.save();
     if (g.hull) { ctx.beginPath(); ctx.rect(-W, -H, W * 3, H * 3); g.hull.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); if (g.hull.ell) { g.hull.ell.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); } ctx.clip('evenodd'); }
@@ -5436,7 +5437,7 @@
     if (T.scene === 'island') { stepIsland(T, dt, jump); return; }
   }
   function stEnterCave(T) {
-    storyScene(T, 'cave'); const Cv = T.cfg; T.x = Cv.hole[0]; T.y = Cv.hole[1]; T.vx = -T.cfg.penPx * 1.2; T.vy = -T.cfg.penPx * 1.5; T.phase = 'drop'; T.dir = -1; stFace(T, -1);
+    storyScene(T, 'cave'); const Cv = T.cfg; T.x = Cv.hole[0]; T.y = Cv.hole[1]; T.vx = -T.cfg.penPx * 2.4; T.vy = -T.cfg.penPx * 2.2;   /* 굴 구멍에서 튀어나옴 */ T.phase = 'drop'; T.dir = -1; stFace(T, -1);
     S.bur.pose = 6; T.next = null; T.fadeTo = 0; stCam(T, T.x, T.y, true); storyArt('deep');   // 다음 장면 그림 미리
   }
   function stepCave(T, dt, jump) {
