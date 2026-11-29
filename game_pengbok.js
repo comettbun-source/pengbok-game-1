@@ -5390,7 +5390,8 @@
     storyArt('cave'); log('storyStart');
   }
   function storyGo(fn) { const T = S.story; stSnap(); T.snapA = 1; fn(); T.fade = 0; }   // 지금 화면을 떠 두고 다음 장면으로 → 떠 둔 화면이 서서히 사라짐 (검은 화면 없이)
-  function storyScene(T, key) { T.scene = key; T.cfg = STY[key]; T.art = storyArt(key); T.t = 0; T.drops.length = 0; T.rips.length = 0; T.bubbles.length = 0; T.sc = T.cfg.viewH ? H / T.cfg.viewH : T.u / T.cfg.penPx; T.su = T.cfg.penPx * T.sc; }   // viewH: 화면 높이에 보이는 그림 높이(px) → 배경이 넓게, 펭귄은 그림 속 비율 그대로
+  function storyScene(T, key) { T.scene = key; T.cfg = STY[key]; T.art = storyArt(key); T.t = 0; T.drops.length = 0; T.rips.length = 0; T.bubbles.length = 0; if (STY.penScreen && T.cfg.viewH) T.cfg.penPx = STY.penScreen * T.cfg.viewH;   /* 펭귄 화면 크기는 모든 장면에서 같게 (그림 속 펭귄 키 = 화면 비율 × 보이는 그림 높이) */
+    T.sc = T.cfg.viewH ? H / T.cfg.viewH : T.u / T.cfg.penPx; T.su = T.cfg.penPx * T.sc; }   // viewH: 화면 높이에 보이는 그림 높이(px) → 배경이 넓게, 펭귄은 그림 속 비율 그대로
   function stCam(T, tx, ty, snap, dt) {   // 그림 밖이 보이지 않게 맞춘 카메라 (anchor 위치에 tx,ty)
     const A = T.art, sc = T.sc, ax = W * STY.camera.anchor[0], ay = H * STY.camera.anchor[1], vw = W / sc, vh = H / sc;
     let l = tx - ax / sc, tp = ty - ay / sc; l = vw >= A.w ? (A.w - vw) / 2 : clamp(l, 0, A.w - vw); tp = vh >= A.h ? (A.h - vh) / 2 : clamp(tp, 0, A.h - vh);
