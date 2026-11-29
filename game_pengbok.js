@@ -2702,41 +2702,36 @@
 
   function drawTerrain() {
     const is = S.islands[0], G = IT.ground; if (!is) return;
-    const L = FIXED_LIGHT, cells = [], shoreCache = new Map();
-    const CB = IT.zoneColorBlend ?? IT.zoneBlend, fineAt = (d) => G.fineStep > 0 && IT.zones.some((z) => d > z.to - CB - 0.5 && d < z.to + CB + 0.5 && z.to < G.maxDist);   // 색이 섞이는 곳은 잘게 (계단 띠 없이)
-    const shoreY = (yy) => { let v = shoreCache.get(yy); if (v === undefined) { v = is.shoreAt(clamp(yy, -is.ry + 0.01, is.ry - 0.01)); shoreCache.set(yy, v); } return v; };   // 띠 경계마다 한 번만
-    for (let y = G.yRange[0]; y < G.yRange[1]; y += G.yStep) {
-      const y1 = y + G.yStep;
-      if (Math.abs(y) >= is.ry && Math.abs(y1) >= is.ry) continue;
-      for (let d = 0, d1; d < G.maxDist; d = d1) {
-        d1 = d + (fineAt(d) ? G.fineStep : G.dStep); const xs = (dd, yy) => shoreY(yy) + is.side * dd;
-        const P4 = [[xs(d, y), y, profileAt(d)], [xs(d1, y), y, profileAt(d1)], [xs(d1, y1), y1, profileAt(d1)], [xs(d, y1), y1, profileAt(d)]];
-        const cx = (P4[0][0] + P4[2][0]) / 2, cyy = (y + y1) / 2, cs = camSpace(cx, cyy, 0);
-        if (cs[1] < -G.dStep * 2 || cs[1] > G.view) continue;
-        cells.push({ P4, depth: cs[1], d, d1 });
+    const L = FIXED_LIGHT, sh = C.world.shoreHeight;
+    // 땅 칸 모양·색(빛 포함)은 변하지 않음 → 섬마다 한 번만 만들어 둠 (BAKE.terrain). 매 프레임은 깊이·투영·안개만
+    if (!is._cells || !(C.BAKE && C.BAKE.enabled && C.BAKE.terrain !== false)) {
+      const list = [], shoreCache = new Map();
+      const CB = IT.zoneColorBlend ?? IT.zoneBlend, fineAt = (d) => G.fineStep > 0 && IT.zones.some((z) => d > z.to - CB - 0.5 && d < z.to + CB + 0.5 && z.to < G.maxDist);   // 색이 섞이는 곳은 잘게 (계단 띠 없이)
+      const shoreY = (yy) => { let v = shoreCache.get(yy); if (v === undefined) { v = is.shoreAt(clamp(yy, -is.ry + 0.01, is.ry - 0.01)); shoreCache.set(yy, v); } return v; };   // 띠 경계마다 한 번만
+      for (let y = G.yRange[0]; y < G.yRange[1]; y += G.yStep) {
+        const y1 = y + G.yStep;
+        if (Math.abs(y) >= is.ry && Math.abs(y1) >= is.ry) continue;
+        for (let d = 0, d1; d < G.maxDist; d = d1) {
+          d1 = d + (fineAt(d) ? G.fineStep : G.dStep); const xs = (dd, yy) => shoreY(yy) + is.side * dd;
+          const P4 = [[xs(d, y), y, sh + profileAt(d)], [xs(d1, y), y, sh + profileAt(d1)], [xs(d1, y1), y1, sh + profileAt(d1)], [xs(d, y1), y1, sh + profileAt(d)]];
+          const slope = (profileAt(d1) - profileAt(d)) / (d1 - d), nx = -is.side * -slope, nl = Math.hypot(nx, 1);   // 빛: 경사(안쪽으로 오르면 바다 쪽을 향함)와 고정 빛 방향
+          const lit = clamp(0.5 + (nx * L[0] + L[2]) / nl * 0.5 - 0.5, -1, 1) * IT.ground.light;
+          list.push({ P4, cx: (P4[0][0] + P4[2][0]) / 2, cy: (y + y1) / 2, col: zoneColor((d + d1) / 2).map((v) => clamp(v * (1 + lit), 0, 255)), depth: 0 });
+        }
       }
+      is._cells = list;
     }
+    const cells = [], cull = C.BAKE && C.BAKE.enabled && C.BAKE.cull !== false;
+    for (const c of is._cells) { const cs = camSpace(c.cx, c.cy, 0); if (cs[1] < -G.dStep * 2 || cs[1] > G.view) continue; c.depth = cs[1]; cells.push(c); }
     cells.sort((a, b) => b.depth - a.depth);
-    const sh = C.world.shoreHeight;
     for (const c of cells) {
-      const pts = projPoly(c.P4.map(([x, y, z]) => [x, y, sh + z]));
+      const pts = projPoly(c.P4);
       if (pts.length < 3) continue;
-      // 빛: 경사(안쪽으로 오르면 바다 쪽을 향함)와 고정 빛 방향
-      const slope = (profileAt(c.d1) - profileAt(c.d)) / (c.d1 - c.d), nx = -is.side * -slope, nl = Math.hypot(nx, 1);
-      const lit = clamp(0.5 + (nx * L[0] + L[2]) / nl * 0.5 - 0.5, -1, 1) * IT.ground.light;
-      const col = zoneColor((c.d + c.d1) / 2).map((v) => clamp(v * (1 + lit), 0, 255));
+      if (cull) { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const q of pts) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+        if (x1 < -2 || x0 > W + 2 || y1 < -2 || y0 > H + 2) { S.cullN = (S.cullN || 0) + 1; continue; } }   // 화면 밖 칸은 칠하지 않음 (테두리 선 0.8 포함 여유 2px → 결과 같음)
       const fog = fogAt(Math.max(c.depth, 0));
-      ctx.globalAlpha = 1; ctx.fillStyle = mixFog(col, fog); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.8;
+      ctx.globalAlpha = 1; ctx.fillStyle = mixFog(c.col, fog); ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.8;
       ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); ctx.stroke();
-      // 가는 균열선 (칸마다 정해진 무늬)
-      const hsh = hash2(Math.round(c.d * 3), Math.round(c.P4[0][1] * 3));
-      if (hsh < IT.ground.crack && c.depth < G.view * 0.6) {
-        const t0 = hash2(c.d + 7, c.P4[0][1]), t1 = hash2(c.d, c.P4[0][1] + 9), u0 = 0.2 + 0.6 * t0, u1 = 0.2 + 0.6 * t1;
-        const A = c.P4[0], B = c.P4[3], Cc = c.P4[1];
-        const p0 = [lerp(A[0], B[0], u0), lerp(A[1], B[1], u0)], p1 = [lerp(Cc[0], c.P4[2][0], u1), lerp(Cc[1], c.P4[2][1], u1)];
-        const q0 = project(p0[0], p0[1], terrainHeightAt(p0[0], p0[1]) + 0.01), q1 = project(p1[0], p1[1], terrainHeightAt(p1[0], p1[1]) + 0.01);
-        if (q0[2] > rig.near && q1[2] > rig.near && false) { ctx.globalAlpha = 0.5 * (1 - fog); ctx.strokeStyle = `rgb(${IT.ground.crackColor.join(',')})`; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo((q0[0] + q1[0]) / 2 + (t0 - 0.5) * 6, (q0[1] + q1[1]) / 2); ctx.lineTo(q1[0], q1[1]); ctx.stroke(); }
-      }
     }
     sandOverlay();   // 해안 모래 질감
     // 모래 굴곡: 작은 둔덕마다 빛 쪽은 밝게, 반대쪽은 그늘 (부드러운 번짐)
@@ -3290,10 +3285,12 @@
   const crestCv = document.createElement('canvas'), crestG = crestCv.getContext('2d');
   const troughCv = document.createElement('canvas'), troughG = troughCv.getContext('2d');
   // ── 묶어 칠하기 (BAKE.batch): 한 오프스크린 안은 색이 하나라 같은 층·같은 진하기(1/4095)의 사각형은 경로 하나로 한 번에 칠해도 결과가 같음 ──
+  const BQ = () => (C.BAKE && C.BAKE.batchLevels) || 4095;   // 묶을 때 진하기 단계 수 (적을수록 묶음이 커져 칠하는 횟수가 줄어듦)
   const SEGM = () => (C.BAKE && C.BAKE.batchMod) || 4;
   const BK = (kind) => !!(C.BAKE && C.BAKE.enabled && C.BAKE.batch && (C.BAKE.batch === true || C.BAKE.batch === kind)), batM = new Map();
   function batQuad(g2, layer, al, sp) {
-    const q = Math.round(Math.min(1, al) * 4095); if (q <= 0) return;
+    const q = Math.round(Math.min(1, al) * BQ()); if (q <= 0) return;
+    if (C.BAKE.cull !== false && ((sp[0][0] < -4 && sp[1][0] < -4 && sp[2][0] < -4 && sp[3][0] < -4) || (sp[0][0] > W + 4 && sp[1][0] > W + 4 && sp[2][0] > W + 4 && sp[3][0] > W + 4) || (sp[0][1] < -4 && sp[1][1] < -4 && sp[2][1] < -4 && sp[3][1] < -4) || (sp[0][1] > H + 4 && sp[1][1] > H + 4 && sp[2][1] > H + 4 && sp[3][1] > H + 4))) { S.cullW = (S.cullW || 0) + 1; return; }   // 화면 밖 조각은 건너뜀
     let mm = batM.get(g2); if (!mm) batM.set(g2, (mm = new Map()));
     const key = layer * 4096 + q; let pa = mm.get(key); if (!pa) mm.set(key, (pa = new Path2D()));
     pa.moveTo(sp[0][0], sp[0][1]); pa.lineTo(sp[1][0], sp[1][1]); pa.lineTo(sp[2][0], sp[2][1]); pa.lineTo(sp[3][0], sp[3][1]); pa.closePath();
@@ -3309,7 +3306,7 @@
     if (x1 <= x0 || y1 <= y0) return;
     const kx = W / w, ky = H / h; ctx.drawImage(cv, x0, y0, x1 - x0, y1 - y0, x0 * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky);
   }
-  function batFlush(g2) { const mm = batM.get(g2); if (!mm || !mm.size) return; for (const [key, pa] of mm) { g2.globalAlpha = (key & 4095) / 4095; g2.fill(pa); } mm.clear(); }
+  function batFlush(g2) { const mm = batM.get(g2); if (!mm || !mm.size) return; for (const [key, pa] of mm) { g2.globalAlpha = (key & 4095) / BQ(); g2.fill(pa); } mm.clear(); }
   function drawShoreTrain() {
     const ws = washShape(), TR = C.SHORE_WASH.train, tb = ws.table, segs = visibleShore().filter((_, i) => i % (TR.segEvery || 1) === 0);   // 구간마다 (띠 진하기가 구간 사이에서 계단처럼 바뀌지 않게)
     if (segs.length < 2 || !ws.waves.length) return;
