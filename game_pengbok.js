@@ -5320,19 +5320,36 @@
     for (const t of A.tiles) { const a0 = Math.max(sx0, t.x0), a1 = Math.min(sx1, t.x1), b0 = Math.max(sy0, t.y0), b1 = Math.min(sy1, t.y1); if (a1 <= a0 || b1 <= b0) continue;
       ctx.drawImage(t.img, a0 * A.k - t.px, b0 * A.k - t.py, (a1 - a0) * A.k, (b1 - b0) * A.k, (a0 - sx0) * sc, (b0 - sy0) * sc, (a1 - a0) * sc, (b1 - b0) * sc); }
   }
-  function stDrawWash(T) {   // 물가 파도 (바다의 해안 물결처럼): 수면에서 표시선까지 물이 밀려 올라왔다 빠짐, 앞선에 거품
-    const WS = T.cfg.wash; if (!WS) return; const wy = T.cfg.water, tt = S.time, col = WS.color.join(','), sw = (u) => { const r = u - Math.floor(u); return r < 0.4 ? 1 - Math.pow(1 - r / 0.4, 2) : 1 - Math.pow((r - 0.4) / 0.6, 1.6); };   // 빠르게 밀려 올라왔다 천천히 빠짐
-    const segs = []; { const E = WS.edge; for (let i = 0; i < E.length; i++) segs.push([E[i][0], wy - E[i][1]]); }
-    const lp = WS.lap, edgeAt = (x) => { const k = 0.55 + 0.45 * sw(tt / WS.period + x * 0.0009) * (0.75 + 0.25 * Math.sin(x * 0.013 + tt * 0.7)); return k; };
-    const pts = []; const E = WS.edge;
-    for (let i = 0; i < E.length - 1; i++) { const a = E[i], b = E[i + 1], n = Math.max(1, Math.round((b[0] - a[0]) / 12)); for (let k = 0; k < n; k++) { const u = k / n, c = (1 - Math.cos(Math.PI * u)) / 2, x = lerp(a[0], b[0], u), hmax = wy - lerp(a[1], b[1], c);   /* 표시점 사이를 둥글게 */ pts.push([x, wy - hmax * edgeAt(x)]); } }
-    for (let x = lp[0]; x <= lp[1]; x += 14) pts.push([x, wy - lp[2] * (0.3 + 0.7 * sw(tt / WS.period * 1.3 + x * 0.002)) * (0.6 + 0.4 * Math.sin(x * 0.03 + tt * 1.4))]);
-    if (pts.length < 2) return;
-    const top = Math.min(...pts.map((q) => q[1])), g = ctx.createLinearGradient(0, stY(T, top), 0, stY(T, wy) + 2);
-    g.addColorStop(0, `rgba(${col},${WS.alpha * 0.35})`); g.addColorStop(1, `rgba(${col},${WS.alpha})`);
-    ctx.save(); ctx.beginPath(); ctx.moveTo(stX(T, pts[0][0]), stY(T, wy) + 2); for (const q of pts) ctx.lineTo(stX(T, q[0]), stY(T, q[1])); ctx.lineTo(stX(T, pts[pts.length - 1][0]), stY(T, wy) + 2); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
-    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(245,252,255,${WS.foam * 0.6})`; ctx.lineWidth = Math.max(1, 2.2 * T.sc); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(stX(T, q[0]), stY(T, q[1])) : ctx.moveTo(stX(T, q[0]), stY(T, q[1])))); ctx.stroke();   // 앞선 거품
-    ctx.strokeStyle = `rgba(245,252,255,${WS.foam * 0.35})`; ctx.lineWidth = Math.max(2, 8 * T.sc); ctx.stroke(); ctx.restore();
+  // ── 물가 파도: 바다 해안과 같은 값(SHORE_WASH.swash 의 올라옴·머묾·빠짐, sheet 의 물막 진하기·앞선 테두리·남는 막, 젖은 땅)으로 그림 판 위에 ──
+  // 바다는 3D 땅 위에 그리고, 이야기 장면은 평평한 그림이라 같은 모양을 2D 로 옮겨 그림 (선 없이 투명한 물막 면이 밀려왔다 빠짐)
+  function stSwash(t, Tu, hold, Td, ex) { const per = Tu + hold + Td, r = ((t % per) + per) % per; if (r < Tu) { const u = r / Tu; return 1 - (1 - u) * (1 - u); } if (r < Tu + hold) return 1; return 1 - Math.pow((r - Tu - hold) / Td, ex); }
+  function stDrawWash(T) {
+    const WS = T.cfg.wash; if (!WS) return; const SW = C.SHORE_WASH.swash, SH = C.SHORE_WASH.sheet, wy = T.cfg.water, tt = S.time, film = C.palette.film.join(','), wet = C.palette.wetSand.join(',');
+    const Tu = (SW.rise[0] + SW.rise[1]) / 2, Td = (SW.fall[0] + SW.fall[1]) / 2, ex = SW.fallExp || 1.6;
+    // 한 줄로: 물가 x → 최대 올라오는 높이(h) · 이 자리 파도 위상
+    const cols = []; const E = WS.edge;
+    for (let i = 0; i < E.length - 1; i++) { const a = E[i], b = E[i + 1], n = Math.max(1, Math.round((b[0] - a[0]) / 10)); for (let k = 0; k < n; k++) { const u = k / n, c = (1 - Math.cos(Math.PI * u)) / 2; cols.push({ x: lerp(a[0], b[0], u), h: wy - lerp(a[1], b[1], c), lap: false }); } }
+    for (let x = WS.lap[0]; x <= WS.lap[1]; x += 10) cols.push({ x, h: WS.lap[2], lap: true });
+    for (const q of cols) { const ph = tt + q.x * 0.0011 + Math.sin(q.x * 0.004) * 0.6, k = stSwash(ph, Tu, SW.hold, Td, ex), k2 = stSwash(ph - 0.9, Tu, SW.hold, Td, ex);
+      q.r = q.h * (0.62 + 0.38 * (0.5 + 0.5 * Math.sin(Math.floor((ph) / (Tu + SW.hold + Td)) * 1.7 + q.x * 0.01))) * k;   // 이번 파도 끝선 (파도마다 조금씩 다른 높이)
+      q.wet = Math.max(q.r, q.h * 0.85 * k2); q.thin = 0.45 + 0.55 * k; }
+    // 화면 세로줄(기기 픽셀 정수 폭)마다 세로 그라데이션 한 번: 띠 경계선·이음매 없이 면으로
+    const X = (x) => stX(T, x), Y = (y) => stY(T, y), y0 = Y(wy), cw = 3, xs0 = Math.max(0, Math.floor(X(cols[0].x) * DPR)), xs1 = Math.min(canvas.width, Math.ceil(X(cols[cols.length - 1].x) * DPR));
+    if (xs1 <= xs0) return;
+    const at = (sx) => { const wx = T.cx + (sx / DPR - W * STY.camera.anchor[0]) / T.sc; let i = 1; while (i < cols.length - 1 && cols[i].x < wx) i++; const a = cols[i - 1], b = cols[i], u = clamp((wx - a.x) / Math.max(1e-6, b.x - a.x), 0, 1); return { r: lerp(a.r, b.r, u), wet: lerp(a.wet, b.wet, u), thin: lerp(a.thin, b.thin, u), lap: a.lap && b.lap, x: wx }; };
+    const gs = ctx.createLinearGradient(0, 0, 0, 1); gs.addColorStop(0, `rgba(${film},${(SH.lipAlpha * WS.alpha).toFixed(3)})`); gs.addColorStop(0.1, `rgba(${film},${(SH.alpha[1] * WS.alpha).toFixed(3)})`); gs.addColorStop(1, `rgba(${film},${(SH.alpha[0] * WS.alpha).toFixed(3)})`);   // 물막: 앞선(물테두리) → 물가 투명
+    const gw = ctx.createLinearGradient(0, 0, 0, 1); gw.addColorStop(0, `rgba(${wet},0)`); gw.addColorStop(0.35, `rgba(${wet},${(C.SHORE_WASH.wetAlpha * WS.wetMul * 0.6).toFixed(3)})`); gw.addColorStop(1, `rgba(${wet},${(C.SHORE_WASH.wetAlpha * WS.wetMul).toFixed(3)})`);   // 젖은 땅
+    const R = WS.rock, wv = C.FLOE_ART.waterWave, sk = C.FLOE_ART.sinkColor.join(',');
+    const gr = R && ctx.createLinearGradient(0, 0, 0, 1); if (gr) { gr.addColorStop(0, 'rgba(8,14,22,0)'); gr.addColorStop(1, `rgba(8,14,22,${R[4]})`); }   // 바위 젖은 띠 (빙하처럼)
+    const gk = R && ctx.createLinearGradient(0, 0, 0, 1); if (gk) { gk.addColorStop(0, `rgba(${sk},${C.FLOE_ART.sinkTint[0] * R[5]})`); gk.addColorStop(1, `rgba(${sk},0)`); }   // 수면 아래 잠긴 바위: 물빛으로
+    ctx.save();
+    const col = (sx, top, bot, fill, al) => { const h = (bot - top) * DPR; if (h <= 0.3) return; ctx.globalAlpha = al; ctx.setTransform(cw, 0, 0, h, sx, top * DPR); ctx.fillStyle = fill; ctx.fillRect(0, 0, 1, 1); };
+    for (let sx = xs0; sx < xs1; sx += cw) { const q = at(sx + cw / 2), sc = T.sc;
+      if (!q.lap) { col(sx, Y(wy - q.wet), y0 + 1, gw, 1); col(sx, Y(wy - q.r), y0 + 1, gs, q.thin * (0.75 + 0.25 * smooth(0.25, 0.6, 0.5 + 0.5 * noise1(q.x / 60 + tt * 0.4)))); }
+      else if (R) { const ex = smooth(R[0], R[0] + 60, q.x) * (1 - smooth(R[1] - 60, R[1], q.x)), lap = (Math.sin(tt * wv.lapSpeed + q.x * 0.02) + 0.4 * Math.sin(tt * wv.speed[0] * 1.7 + q.x * 0.05)) * R[3] * sc, yl = y0 - lap * 0.6;   // 빙하 수면선처럼 찰랑
+        col(sx, yl - R[2] * sc, yl, gr, ex); col(sx, y0, y0 + R[2] * 1.6 * sc, gk, ex); col(sx, yl, y0 + 2, gs, ex * 0.8); }
+    }
+    ctx.restore(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1;
   }
   function stDrawGlints(T) {   // 수면 효과 (사용자 표시 선): 선을 따라 은은한 빛이 천천히 흐르며 반짝 (바다 수면처럼)
     const G = T.cfg.surf; if (!G) return; const col = STY.water.line.join(','), tt = S.time, sc = T.sc;
