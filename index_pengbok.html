@@ -28,16 +28,16 @@
     position: fixed; z-index: 6;
     top: calc(env(safe-area-inset-top) + 16px); left: calc(env(safe-area-inset-left) + 16px);
     min-width: 44px; min-height: 44px; padding: 0 22px; box-sizing: border-box;
-    border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06); color: rgba(235, 238, 245, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 999px;
+    background: rgba(255, 255, 255, 0.21); color: rgba(235, 238, 245, 0.8);   /* 발바닥 패드(어두운 곳)와 같은 투명도: 면 0.21 · 선 0.3 (config ui.action.darkStrength × faceK·lineK) */
     -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     font-family: 'Gowun Batang', 'Nanum Myeongjo', serif; font-weight: 400; font-size: 13.5px; letter-spacing: 0.22em; line-height: 1;
     text-shadow: 0 0 10px rgba(255, 255, 255, 0.22); box-shadow: none; touch-action: none; opacity: 0;
     transition: opacity 0.6s ease, transform 0.12s ease;
   }
-  #reset.ready { opacity: 0.55; }
-  #reset.ready.idle { opacity: 0.3; transition: opacity 1s ease, transform 0.12s ease; }
-  #reset.ready.press { opacity: 0.9; transform: scale(0.97); transition: opacity 0.1s, transform 0.1s; }
+  #reset.ready { opacity: 1; }
+  #reset.ready.idle { opacity: 1; transition: opacity 1s ease, transform 0.12s ease; }
+  #reset.ready.press { opacity: 1; transform: scale(0.97); transition: opacity 0.1s, transform 0.1s; }
   #reset svg { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); pointer-events: none; overflow: visible; }
   #reset svg rect { fill: none; stroke: rgba(235, 238, 245, 0.75); stroke-width: 1.2; }
   /* 처음으로 전환: 검게 페이드아웃 → 시작 위치에서 페이드인 */
