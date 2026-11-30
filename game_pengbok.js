@@ -4254,7 +4254,7 @@
       want = Math.min(1.6, want * (1 + bg * 1.2));
     }
     const pul = bg > 0.01 ? 1 + 0.07 * bg * (0.5 + 0.5 * Math.sin(S.time * Math.PI * 2 * 1.6)) : 1;   // 강조될 때 살짝 커졌다 작아졌다
-    if (S.story && C.STORY.paw) want = Math.max(want, C.STORY.paw.alpha); else if (!S.story && C.ui.action.seaBoost) want *= C.ui.action.seaBoost;   // 바다: 조금 더 밝게   // 이야기 장면: 밝은 배경에서도 보이게 진하게
+    { const AD = C.ui.adapt, dk = 1 - smooth(AD.threshold[0], AD.threshold[1], lum.action), bw = S.story && C.STORY.paw ? Math.max(want, C.STORY.paw.alpha) : want * (A.seaBoost || 1), dw = (A.darkStrength ?? 1.3) * (1 + bg * 1.2); want = lerp(bw, dw, dk); }   // 어두운 곳: 시작 화면 밝기로 고정 (연해지지 않음, 바다·동굴·깊은 물 같은 색) · 밝은 곳: 투명 블랙   // 바다: 조금 더 밝게   // 이야기 장면: 밝은 배경에서도 보이게 진하게
     drawPaw(a.x, a.y + sc * 0.04, sc * pul, lum.action, want);
   }
 
@@ -4372,7 +4372,7 @@
     g2.closePath();
     const AO = C.ui.action;
     if (AO.outline) {                                          // 가는 외곽선 + 아주 옅은 채움 (임시 도형, 나중에 그림으로 교체)
-      const SP = S.story && C.STORY.paw, fk = SP && SP.face != null ? SP.face : AO.faceK ?? 0.5, lk = SP && SP.lineK != null ? SP.lineK : AO.lineK ?? 0.7;   // 면 = 투명 화이트(어두운 곳)/블랙(밝은 곳), 테두리 선도 반투명
+      const SP = S.story && C.STORY.paw && t < 0.5, fk = SP && SP.face != null ? SP.face : AO.faceK ?? 0.5, lk = SP && SP.lineK != null ? SP.lineK : AO.lineK ?? 0.7;   // 면 = 투명 화이트(어두운 곳)/블랙(밝은 곳), 테두리 선도 반투명
       g2.globalAlpha = fk; g2.fill();
       g2.globalAlpha = lk; g2.lineWidth = AO.outline * (SP && SP.line ? SP.line : 1) * DPR / (size / 2.2); g2.lineJoin = 'round'; g2.strokeStyle = g2.fillStyle; g2.stroke(); g2.globalAlpha = 1;
     } else g2.fill();
@@ -4800,7 +4800,7 @@
     if (B.phase === 'pop' && g.hull && g.hull.ell) {   // 뽁 (컵): 남은 몸이 입구 폭 안으로 모이며 들어감 → 입구 둥근 테두리로만 사라짐 (곧은 선에 잘린 조각처럼 보이지 않게)
       const ox = g.c[0] + (sh ? sh[0] : 0), oy = g.c[1] + (sh ? sh[1] : 0), ca = Math.cos(g.ang), sa = Math.sin(g.ang); let e0 = Infinity, e1 = -Infinity;
       for (const q of g.hull.ell) { const ly = -(q[0] - ox) * sa + (q[1] - oy) * ca; if (ly < e0) e0 = ly; if (ly > e1) e1 = ly; }
-      const ek = smooth(0, F.popSqueeze ?? 0.35, clamp(B.t / BUR.popTime, 0, 1)), Sq = lerp(1, Math.min(1, (e1 - e0) * 0.9 / g.hp), ek), A0 = lerp(y0, (e0 + e1) / 2 - g.hp * Sq / 2, ek);
+      const ek = (F.popSqueeze ?? 0) > 0 ? smooth(0, F.popSqueeze, clamp(B.t / BUR.popTime, 0, 1)) : 0,   /* 0: 눌러 줄이지 않음 (작아 보이지 않게) */ Sq = lerp(1, Math.min(1, (e1 - e0) * 0.9 / g.hp), ek), A0 = lerp(y0, (e0 + e1) / 2 - g.hp * Sq / 2, ek);
       ctx.translate(0, A0 - y0 * Sq); ctx.scale(1, Sq); }
     if (shk < 0.999) { ctx.globalAlpha = al; ctx.drawImage(imC, -push, y0, wp, g.hp); }
     ctx.globalAlpha = al * shk; ctx.drawImage(stuckLit(imS, g, wp, y0, push, sh, B.phase === 'pop') || imS, -push, y0, wp, g.hp); ctx.restore();
@@ -5138,7 +5138,7 @@
     let st = stImgs[key];
     if (!st) { st = stImgs[key] = { ready: false };
       Promise.all(A.tiles.map((t, i) => loadArtPart('story-' + key + i, t.img, 1))).then((bms) => {
-        st.tiles = A.tiles.map((t, i) => ({ x0: t.x0 / A.k, y0: t.y0 / A.k, x1: t.x1 / A.k, y1: t.y1 / A.k, px: t.px, py: t.py, img: bms[i] })); st.k = A.k; st.w = A.w; st.h = A.h; st.ready = true;
+        st.tiles = A.tiles.map((t, i) => ({ x0: t.x0 / A.k, y0: t.y0 / A.k, x1: t.x1 / A.k, y1: t.y1 / A.k, px: t.px, py: t.py, img: bms[i] })); st.k = A.k; st.w = A.w; st.h = A.h; st.x0 = A.x0 || 0; st.ready = true;
       }, (e) => { st.err = e.message; artNote(e.message); }); }
     return st.ready ? st : null;
   }
@@ -5157,41 +5157,76 @@
     storyArt('cave'); log('storyStart');
   }
   function storyGo(fn) { const T = S.story; stSnap(); T.snapA = 1; fn(); T.fade = 0; }   // 지금 화면을 떠 두고 다음 장면으로 → 떠 둔 화면이 서서히 사라짐 (검은 화면 없이)
-  function storyScene(T, key) { T.scene = key; T.cfg = STY[key]; T.art = storyArt(key); T.t = 0; T.drops.length = 0; T.rips.length = 0; T.bubbles.length = 0; if (STY.penScreen && T.cfg.viewH) T.cfg.penPx = STY.penScreen * T.cfg.viewH;   /* 펭귄 화면 크기는 모든 장면에서 같게 (그림 속 펭귄 키 = 화면 비율 × 보이는 그림 높이) */
+  function storyScene(T, key) { T.scene = key; T.cfg = STY[key]; T.art = storyArt(key); T.t = 0; T.drops.length = 0; T.rips.length = 0; T.sd = []; T.ss = []; T.dv = null; T.bubbles.length = 0; if (STY.penScreen && T.cfg.viewH) T.cfg.penPx = STY.penScreen * T.cfg.viewH;   /* 펭귄 화면 크기는 모든 장면에서 같게 (그림 속 펭귄 키 = 화면 비율 × 보이는 그림 높이) */
     T.sc = T.cfg.viewH ? H / T.cfg.viewH : T.u / T.cfg.penPx; T.su = T.cfg.penPx * T.sc; }   // viewH: 화면 높이에 보이는 그림 높이(px) → 배경이 넓게, 펭귄은 그림 속 비율 그대로
   function stCam(T, tx, ty, snap, dt) {   // 그림 밖이 보이지 않게 맞춘 카메라 (anchor 위치에 tx,ty)
     const A = T.art, sc = T.sc, ax = W * STY.camera.anchor[0], ay = H * STY.camera.anchor[1], vw = W / sc, vh = H / sc;
-    let l = tx - ax / sc, tp = ty - ay / sc; l = vw >= A.w ? (A.w - vw) / 2 : clamp(l, 0, A.w - vw); tp = vh >= A.h ? (A.h - vh) / 2 : clamp(tp, 0, A.h - vh);
+    const X0 = A.x0 || 0, X1 = X0 + A.w;   // (넓힌 그림: 왼쪽 끝이 음수)
+    let l = tx - ax / sc, tp = ty - ay / sc; l = vw >= A.w ? X0 + (A.w - vw) / 2 : clamp(l, X0, X1 - vw); tp = vh >= A.h ? (A.h - vh) / 2 : clamp(tp, 0, A.h - vh);
+    if (T.cfg.white) l = Math.max(l, Math.min(stWhiteL(T, tp), X1 - vw));   // 왼쪽 화이트(그림 없는 곳)가 화면에 안 들어오게: 이 높이에서 볼 수 있는 가장 왼쪽
     const cx = l + ax / sc, cy = tp + ay / sc; if (snap) { T.cx = cx; T.cy = cy; } else { const k = ease(STY.camera.follow, dt); T.cx += (cx - T.cx) * k; T.cy += (cy - T.cy) * k; }
-    if (vw < A.w) T.cx = clamp(T.cx, ax / sc, A.w - vw + ax / sc); if (vh < A.h) T.cy = clamp(T.cy, ay / sc, A.h - vh + ay / sc);   // 확대가 바뀌는 동안에도 그림 밖이 보이지 않게
+    if (vw < A.w) T.cx = clamp(T.cx, X0 + ax / sc, X1 - vw + ax / sc); if (vh < A.h) T.cy = clamp(T.cy, ay / sc, A.h - vh + ay / sc);
+    if (T.cfg.white) T.cx = Math.max(T.cx, Math.min(stWhiteL(T, T.cy - ay / sc), X1 - vw) + ax / sc);   // 확대가 바뀌는 동안에도 그림 밖이 보이지 않게
+  }
+  function stWhiteL(T, top) {   // 화면 위쪽이 top 일 때 화이트가 안 보이는 가장 왼쪽 x (경계선을 오른쪽부터 누적 최대로 만들어 단조롭게)
+    const WT = T.cfg.white; if (!WT.mono) { const P2 = WT.pts, m = []; let mx = -Infinity; for (let i = P2.length - 1; i >= 0; i--) { mx = Math.max(mx, P2[i][1] + (WT.margin || 0)); m[i] = [P2[i][0], mx]; } WT.mono = m; }
+    const M = WT.mono; if (top >= M[0][1]) return -Infinity; for (let i = 1; i < M.length; i++) if (M[i][1] <= top) { const a = M[i - 1], b = M[i]; return lerp(a[0], b[0], clamp((a[1] - top) / Math.max(1e-6, a[1] - b[1]), 0, 1)); }
+    return M[M.length - 1][0] + 1;
   }
   function stLumAt(T, x, y) {   // 그림 판 (x, y) 둘레 밝기 0~1 (그림마다 한 번 64px 폭으로 줄여 읽어 둠)
     const A = T.art; if (!A) return null;
-    if (!A.lum) { A.lum = 'x'; try { const w = 64, h = Math.max(1, Math.round(64 * A.h / A.w)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); stArtBlit(g, T, 0, 0, A.w, A.h, 0, 0, w / A.w);
+    if (!A.lum) { A.lum = 'x'; try { const w = 64, h = Math.max(1, Math.round(64 * A.h / A.w)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); stArtBlit(g, T, A.x0 || 0, 0, (A.x0 || 0) + A.w, A.h, 0, 0, w / A.w);
       const d = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255; A.lum = { w, h, L }; } catch (_) { A.lum = null; } }
-    const M = A.lum; if (!M || M === 'x') return null; const i = clamp(Math.floor(x / A.w * M.w), 0, M.w - 1), j = clamp(Math.floor(y / A.h * M.h), 0, M.h - 1); return M.L[j * M.w + i];
+    const M = A.lum; if (!M || M === 'x') return null; const i = clamp(Math.floor((x - (A.x0 || 0)) / A.w * M.w), 0, M.w - 1), j = clamp(Math.floor(y / A.h * M.h), 0, M.h - 1); return M.L[j * M.w + i];
   }
   const stX = (T, x) => W * STY.camera.anchor[0] + (x - T.cx) * T.sc, stY = (T, y) => H * STY.camera.anchor[1] + (y - T.cy) * T.sc;
-  function stSplash(T, x, y, n, sp) { for (let i = 0; i < n; i++) T.drops.push({ x: x + (Math.random() - 0.5) * T.cfg.penPx * 0.6, y, vx: (Math.random() - 0.5) * T.cfg.penPx * 2.2, vy: -lerp(1.2, 3.2, Math.random()) * T.cfg.penPx * Math.min(1.3, sp || 1), r: lerp(0.025, 0.06, Math.random()) * T.cfg.penPx, t: 0 }); T.rips.push({ x, t: 0, life: 1.4, r: 1.4 }, { x: x + 4, t: -0.15, life: 1.2, r: 0.9 }); buzz(12); }
-  function stPlunge(T, x, y, sp) {   // 풍덩: 바다와 같은 물보라 (SPLASH_DROPS 왕관·잔 물보라·물방울 값을 그림 px 로)
-    const SD = C.SPLASH_DROPS, k = T.cfg.penPx / penH(), R = (a) => lerp(a[0], a[1], Math.random()), g = SD.gravity * k, m = Math.min(1.6, 0.6 + sp * 0.25);
-    const add = (n, rr, up, out, size) => { for (let i = 0; i < n; i++) { const a = Math.random() < 0.5 ? -1 : 1, r0 = R(rr || [0, 0.1]) * k; T.drops.push({ x: x + a * r0, y, vx: a * R(out) * k * m, vy: -R(up) * k * m, r: Math.max(R(size) * k * 1.6, 0.6 / T.sc), t: 0, g }); } };
-    add(Math.round(R(SD.crown.count)), SD.crown.radius, SD.crown.up, SD.crown.out, SD.crown.size);
-    add(Math.round(R(SD.spray.count)), [0, 0.15], SD.spray.up, SD.spray.out, SD.spray.size);
-    add(Math.round(R(SD.count)), [0, 0.2], SD.up, SD.speed, SD.size);
-    T.sheet = { x, y, t: 0, life: SD.sheet.life * 2.2, r: R(SD.sheet.radius) * k * m, h: SD.sheet.height * k * m };
-    T.rips.push({ x, t: 0, life: 1.6, r: 1.6 }, { x: x + 6, t: -0.12, life: 1.4, r: 1.0 }, { x: x - 6, t: -0.25, life: 1.2, r: 0.6 }); buzz(18);
+  // ── 물보라·입수: 바다 코드(splashDrops · setMode 입수 · waterMist)를 그대로 옮김. 바다의 수평면(x, 앞뒤 d)과 높이 z(월드)를 옆모습 그림 위로 (앞뒤는 seaFlat 만큼 납작) ──
+  const stK = (T) => T.cfg.penPx / penH();   // 월드 1 = 그림 px
+  function stSeaDrops(T, x, vz) {   // = splashDrops
+    const SD = C.SPLASH_DROPS; if (!SD) return; T.sd = T.sd || []; T.ss = T.ss || [];
+    const K = stK(T), y0 = T.cfg.water, k = clamp(vz / 5, 0.3, 1.4), R = Math.random, add = (q) => { if (T.sd.length >= SD.max) T.sd.shift(); q.y0 = y0; T.sd.push(q); };
+    const n = Math.round(lerp(SD.count[0], SD.count[1], R()) + vz * SD.perSpeed);
+    for (let i = 0; i < n; i++) { const a = R() * Math.PI * 2, sp = lerp(SD.speed[0], SD.speed[1], R()) * k, r0 = 0.2 + R() * 0.2;
+      add({ x: x + Math.cos(a) * r0 * K, d: Math.sin(a) * r0 * 0.8, z: 0.05, vx: Math.cos(a) * sp, vd: Math.sin(a) * sp, vz: lerp(SD.up[0], SD.up[1], R()) * k * (1 - 0.5 * R()), size: lerp(SD.size[0], SD.size[1], Math.pow(R(), 2)), t: 0 }); }
+    if (SD.crown) { const CR = SD.crown, nc = Math.round(lerp(CR.count[0], CR.count[1], R()) * Math.min(1.3, 0.6 + k * 0.5));
+      for (let i = 0; i < nc; i++) { const a = (i + R() * 0.6) / nc * Math.PI * 2, r0 = lerp(CR.radius[0], CR.radius[1], R()), o = lerp(CR.out[0], CR.out[1], R()) * k;
+        add({ x: x + Math.cos(a) * r0 * K, d: Math.sin(a) * r0 * 0.8, z: 0.04, vx: Math.cos(a) * o, vd: Math.sin(a) * o * 0.8, vz: lerp(CR.up[0], CR.up[1], R()) * k, size: lerp(CR.size[0], CR.size[1], Math.pow(R(), 1.5)), t: 0, big: true }); }
+      const SP2 = SD.spray, ns = Math.round(lerp(SP2.count[0], SP2.count[1], R()) * k);
+      for (let i = 0; i < ns; i++) { const a = R() * Math.PI * 2, o = lerp(SP2.out[0], SP2.out[1], R()) * k;
+        add({ x: x + Math.cos(a) * 0.15 * K, d: Math.sin(a) * 0.12, z: 0.08, vx: Math.cos(a) * o, vd: Math.sin(a) * o * 0.8, vz: lerp(SP2.up[0], SP2.up[1], R()) * k, size: lerp(SP2.size[0], SP2.size[1], R()), t: 0 }); }
+      T.ss.push({ x, y0, t: 0, k, ph: R() * 6.28 }); }
   }
+  function stSeaMist(T, x, M) {   // = waterMist (물에서 점프 못 할 때 날개 파닥)
+    const SD = C.SPLASH_DROPS; if (!SD || !M) return; T.sd = T.sd || []; const K = stK(T), n = Math.round(lerp(M.count[0], M.count[1], Math.random()));
+    for (let i = 0; i < n; i++) { if (T.sd.length >= SD.max) T.sd.shift(); const a = Math.random() * Math.PI * 2, r0 = lerp(M.radius[0], M.radius[1], Math.random()), sp = lerp(M.speed[0], M.speed[1], Math.random());
+      T.sd.push({ x: x + Math.cos(a) * r0 * K, d: Math.sin(a) * r0 * 0.8, z: 0.02, vx: Math.cos(a) * sp, vd: Math.sin(a) * sp * 0.8, vz: lerp(M.up[0], M.up[1], Math.random()), size: lerp(M.size[0], M.size[1], Math.pow(Math.random(), 1.5)), t: 0, y0: T.cfg.water }); }
+    if (M.ripple) T.rips.push({ x, t: 0, life: 1.0, r: M.ripple / penH() * 0.5 }); buzz(6);
+  }
+  function stSeaEntry(T, x, vz, stay) {   // = setMode 입수: 원형 물결 + (수면에 남으면) 떨어진 속도만큼 쑥 잠겼다 부력으로 동동 + 물방울
+    const W2 = WC(), WE = P.waterEntry; vz = Math.max(0.5, vz || 0);
+    T.rips.push({ x, t: 0, life: W2.splash.ringLife, r: Math.min(STY.water.ringMax ?? 3, W2.splash.ringRadius / penH() * 0.5) });
+    if (stay) { const depth = Math.min(WE.maxSinkBody * penH(), WE.minSink + WE.sinkPerSpeed * vz); T.dv = { h: 0, v: -impulseW(depth, 2 * Math.PI / WE.period, WE.dampingRatio) }; }
+    stSeaDrops(T, x, vz); buzz(12);
+  }
+  function stWade(T, x) { T.rips.push({ x, t: 0, life: 1.2, r: 1.2 / penH() * 0.5 }); }   // 걸어 들어감: 물보라 없이 파문만 (바다 wadeIn)
+  function stSplash(T, x, y, n, sp) { stSeaEntry(T, x, (sp || 1) * 2.4, true); }
+  function stPlunge(T, x, y, sp) { stSeaEntry(T, x, 2 + (sp || 1) * 2.2, false); }
   function stFace(T, d) { if (Math.abs(d) > 0.05) { T.dir = d < 0 ? -1 : 1; } S.p.face = (T.dir < 0 ? Math.PI : 0) - cam.yaw; }
   function stSwim(T, dt, x0, x1, waterY, dash) {   // 수면 헤엄 (바다와 같은 물 물리: 미는 힘·감쇠·최고 속도). dash: 꾹 누르면 바다처럼 쭉 뻗은 슬라이딩 헤엄
     const P0 = P.penguin, [mx] = readMove2D(), hold = dash && slideHeld(), F = pxw(T, hold ? P.slideForce : P0.moveForce.water), MX = pxw(T, hold ? P.slideMaxSpeed * 0.6 : P0.maxSpeed.water);
-    if (hold && !T.dashOn) { T.vx += T.dir * pxw(T, P.slideInitialSpeed * 0.45); T.dashOn = true; } if (!hold) T.dashOn = false;
+    if (hold && !T.dashOn) { T.vx += T.dir * pxw(T, P.slideInitialSpeed * 0.45); T.dashOn = true; T.dashAt = S.time; } if (!hold) T.dashOn = false;
     T.vx += mx * F * dt; T.vx *= Math.exp(-P.friction.water * dt); T.vx = clamp(T.vx, -MX, MX); T.x = clamp(T.x + T.vx * dt, x0, x1); if (T.x === x0 || T.x === x1) T.vx = 0;
-    T.y = waterY + T.cfg.penPx * (STY.water.sink ?? 0.16)   /* 바다만큼 잠김 */ + Math.sin(S.time * 2.1) * T.cfg.bob;   // 복숭아 먹은 뒤: 물 위에 둥둥 (덜 잠김) T.rot = Math.sin(S.time * 1.7) * 0.04;
+    T.y = waterY + T.cfg.penPx * (STY.water.sink ?? 0.16) + Math.sin(S.time * 2.1) * T.cfg.bob - (T.dv ? T.dv.h * stK(T) : 0); T.rot = Math.sin(S.time * 1.7) * 0.04;   // 바다만큼 잠김 · 입수: 쑥 잠겼다 동동
     if (Math.abs(mx) > 0.05) { S.p.inputAt = S.time; stFace(T, mx); }
     const sp = Math.abs(T.vx) / MX; S.bur.pose = hold ? 7 : 6; S.p.vx = 0; S.p.air = false;   // 슬라이딩 헤엄 자세 (땅 자세로 바뀌지 않게)
     if (STY.water.spray > 0 && sp > 0.15 && Math.random() < dt * STY.water.spray * sp) T.drops.push({ x: T.x - T.dir * T.cfg.penPx * 0.5, y: waterY, vx: -T.dir * lerp(0.2, 1, Math.random()) * T.cfg.penPx, vy: -lerp(0.8, 2.2, Math.random()) * T.cfg.penPx, r: lerp(0.02, 0.045, Math.random()) * T.cfg.penPx, t: 0 });   // 헤엄 물방울
     T.ripT = (T.ripT || 0) + dt * (0.4 + sp); if (T.ripT > STY.water.ripple * 3) { T.ripT = 0; T.rips.push({ x: T.x, t: 0, life: 1.3, r: 0.55 + sp * 0.5 }); }
+  }
+  function stPeachDrop(T) { const I = T.cfg; if (!T.peachDone && !T.peach) { const K = I.peach, q = stPathAt(I.path, Math.min(I.path.len, I.penPx * K.ahead)); T.peach = { x: K.from[0], y: K.from[1], fx: K.from[0], fy: K.from[1], gx: q.x, gy: q.y - I.penPx * 0.14, s: 1, rot: 0, st: 'fall', t: 0 }; log('peachFall'); } }   // 육지에 오르자마자 복숭아가 똑
+  function stLandAhead(T, Cv) {   // 바다 bellyLaunch.reach 안(바라보는 쪽)에 올라설 돌·비탈이 있는지
+    const reach = pxw(T, P.water.bellyLaunch.reach) + Cv.penPx * 0.5, a = Math.min(T.x, T.x + T.dir * reach), b = Math.max(T.x, T.x + T.dir * reach);
+    if ((Cv.rocks || []).some((r) => r[1] > a && r[0] < b)) return true;
+    return Object.values(Cv.ledges || {}).some((L) => !L.noLand && L.pts[L.pts.length - 1][0] > a && L.pts[0][0] < b);
   }
   function stJump(T, mul) { const vj = pxw(T, P.jumpVelocity) * (mul || 1); T.vy = -vj; T.phase = 'air'; S.p.air = true; S.p.jumpV0 = 1; S.bur.pose = null; buzz(8); }
   function stFx(T, dt, waterY) {   // 물방울 · 파문 · 거품
@@ -5202,6 +5237,9 @@
     for (const r of T.rips) r.t += dt; T.rips = T.rips.filter((r) => r.t < r.life);
     for (const b of T.bubbles) { b.t += dt; b.y -= b.v * dt; b.x += Math.sin(b.t * 5 + b.ph) * 8 * dt; }
     T.bubbles = T.bubbles.filter((b) => b.t < b.life && (waterY == null || b.y > waterY));
+    if (T.sd) { const SD = C.SPLASH_DROPS, K = stK(T); for (const q of T.sd) { q.t += dt; q.vz -= SD.gravity * dt; q.x += q.vx * dt * K; q.d += q.vd * dt; q.z += q.vz * dt; if (q.z <= 0 && q.vz < 0) q.dead = true; } T.sd = T.sd.filter((q) => !q.dead && q.t < 2); }   // 바다 stepDrops 그대로
+    if (T.ss) { for (const q of T.ss) q.t += dt; T.ss = T.ss.filter((q) => q.t < C.SPLASH_DROPS.sheet.life); }
+    if (T.dv) { const WE = P.waterEntry, h0 = T.dv.h; springW(T.dv, 0, dt, 2 * Math.PI / WE.period, WE.dampingRatio); if (h0 < 0 && T.dv.h >= 0 && T.dv.v > 0.15) T.rips.push({ x: T.x, t: 0, life: 1.1, r: 0.9 / penH() * 0.5 }); if (Math.abs(T.dv.h) < 1e-4 && Math.abs(T.dv.v) < 1e-3) T.dv = null; }   // 부력 스프링: 잠겼다 동동 (위로 지날 때 작은 파문)
     for (const q of T.sparks) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 20 * dt; } T.sparks = T.sparks.filter((q) => q.t < q.life);
   }
   function stPathLen(path) { if (path.len) return path.len; let L = 0; path.cum = [0]; for (let i = 1; i < path.length; i++) { L += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); path.cum.push(L); } path.len = L; return L; }
@@ -5233,11 +5271,11 @@
     const Cv = T.cfg, p = S.p, wy = Cv.water, g = pxw(T, P.gravity), P0 = P.penguin;
     if (T.phase === 'drop') {   // 굴 입구에서 물로 툭
       T.vy += g * dt; T.x += T.vx * dt; T.y += T.vy * dt; T.rot = Math.min(0.5, T.rot + dt);
-      if (T.y >= wy) { T.y = wy; T.phase = 'swim'; T.rot = 0; stSplash(T, T.x, wy, 18, 1); T.vx *= 0.4; log('caveSplash'); }
+      if (T.y >= wy) { T.y = wy; T.phase = 'swim'; T.rot = 0; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); T.vx *= 0.4; log('caveSplash'); }
     } else if (T.phase === 'swim') {
       stSwim(T, dt, Cv.minX, Cv.maxX, wy);
       { const mxs = readMove2D()[0]; if (T.x <= Cv.minX + 0.5 && mxs < -0.2) stOnLedge(T, Cv.ledges.mound, Cv.minX - 4, T.vx); }   // 물가에 닿으면 올라섬
-      if (jump) stJump(T, Cv.waterJump || 1.4);   // 물에서 튀어 올라 돌 위로
+      if (jump) { if (stLandAhead(T, Cv)) { stJump(T, Cv.waterJump || 1.4); stSeaDrops(T, T.x, P.water.bellyLaunch.splash); } else stSeaMist(T, T.x, C.WATER_MIST.flap); }   // 바다처럼: 앞에 올라설 곳이 있으면 배치기 점프, 없으면 날개 파닥(물가루)
       { const rk = T.phase === 'swim' && Cv.rocks.find((r) => !r[3] && T.x > r[0] + Cv.penPx * 0.15 && T.x < r[1] - Cv.penPx * 0.15); if (rk) { const dy = Math.max(8, T.y - rk[2] + Cv.penPx * 0.2); T.vy = -Math.sqrt(2 * pxw(T, P.gravity) * dy); T.phase = 'air'; S.p.air = true; S.bur.pose = null; T.vx *= 0.5; } }   // 헤엄쳐 바위에 닿으면 기어 올라감
       const my = readMove2D()[1]; if (T.phase === 'swim' && (slideHeld() || my > 0.45)) { /* 발바닥 버튼 꾹(또는 아래로) = 잠수 */ if (!T.dived) T.dived = T.t; T.phase = 'under'; T.vy = pxw(T, 1.4); T.rot = 0; stPlunge(T, T.x, wy, 1.1); log('caveDive'); }   // 아래로 누르면 직접 잠수
     } else if (T.phase === 'air' || T.phase === 'rock') {
@@ -5248,7 +5286,7 @@
         const lg = !rk && T.vy > 0 && Object.values(Cv.ledges).find((L) => !L.noLand && T.x >= L.pts[0][0] && T.x <= L.pts[L.pts.length - 1][0] && T.y >= ledgeY(L, T.x));
         if (rk) { T.y = rk[2]; T.phase = 'rock'; T.rock = rk; p.air = false; p.landAt = S.time; T.vy = 0; buzz(6); }
         else if (lg) { stOnLedge(T, lg, T.x, T.vx * 0.5); p.landAt = S.time; buzz(6); }
-        else if (T.y >= wy + Cv.penPx * 0.16 && T.vy > 0) { T.phase = 'swim'; p.air = false; stSplash(T, T.x, wy, 12, 0.8); }
+        else if (T.y >= wy + Cv.penPx * 0.16 && T.vy > 0) { T.phase = 'swim'; p.air = false; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); }
       } else {   // 돌 위: 해안과 같은 걷기
         const [mx] = readMove2D(), F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore);
         T.vx += mx * F * dt; T.vx *= Math.exp(-P.friction.shore * dt); T.vx = clamp(T.vx, -MX, MX); T.x += T.vx * dt; T.y = T.rock[2]; T.rot = 0;
@@ -5270,14 +5308,15 @@
       else if (jump) stJump(T, 1);
       else if ((L.water === 'left' && T.x <= x0 + 0.5 && T.vx <= 0) || (L.water === 'right' && T.x >= x1 - 0.5 && T.vx >= 0)) { if (T.slideIn) { T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.25; T.vy = pxw(T, Cv.arrive[2] || 3); T.vx *= 0.5; stPlunge(T, T.x, wy, Cv.arrive[1]); log('cavePlunge'); } else { T.phase = 'swim'; T.x = clamp(T.x, Cv.minX, Cv.maxX); stSplash(T, T.x, wy, 10, 0.7); } }   // 물로 들어감 (도착 미끄럼이면 풍덩)
     } else if (T.phase === 'under') {   // 물속: 좌우·위아래 자유 (떠오르는 힘 + 물 저항). 왼쪽 아래 구멍에 들어가면 <3>
-      if (slideHeld()) T.vy += pxw(T, Cv.holdDive || 4) * dt;   // 꾹 누르고 있으면 점점 깊이
+      const down = slideHeld() || readMove2D()[1] > 0.3; if (slideHeld()) T.vy += pxw(T, Cv.holdDive || 4) * dt;   // 꾹 누르고 있으면 점점 깊이
+      T.upMul = down ? 1 : (Cv.releaseMax ?? 2.2); if (!down) T.vy -= pxw(T, Cv.releaseUp ?? 7) * dt;   // 손을 떼면 위로 빠르게 붕
       stUnderMove(T, dt, Cv, Cv.uMinX, Cv.uMaxX || Cv.maxX, wy + Cv.penPx * 0.05, Cv.floorY);
       if (T.y <= wy + Cv.penPx * 0.12 && T.vy < 0) { T.phase = 'swim'; T.rot = 0; T.vy = 0; stSplash(T, T.x, wy, 10, 0.6); }   // 수면으로 올라옴
       else if (T.x < Cv.exit[0] && T.y > Cv.exit[1]) { T.phase = 'hole'; T.t = 0; T.h0 = [T.x, T.y, T.sc, T.cx, T.cy]; log('caveHole'); }   // 구멍으로: 가까이 다가가며 어둠 속으로
     } else if (T.phase === 'hole') {
       const HC = Cv.holeCut, k = clamp(T.t / HC.time, 0, 1), e = k * k * (3 - 2 * k), [x0, y0, sc0, cx0, cy0] = T.h0;
       T.x = lerp(x0, HC.center[0], e); T.y = lerp(y0, HC.center[1], e); T.rot += (-0.6 - T.rot) * ease(4, dt); T.sc = sc0 * lerp(1, HC.zoom, e);
-      if (HC.zoom > 1) { T.cx = lerp(cx0, HC.center[0], e); T.cy = lerp(cy0, HC.center[1], e); }   // zoom 1: 카메라·크기 그대로 (클로즈업 없이) T.darkA = 0; T.penA = 1 - smooth(0.5, 0.95, k);
+      if (HC.zoom > 1) { T.cx = lerp(cx0, HC.center[0], e); T.cy = lerp(cy0, HC.center[1], e); } T.darkA = 0; T.penA = 1 - smooth(0.5, 0.95, k);   // zoom 1: 카메라·크기 그대로 (클로즈업 없이)
       if (Math.random() < dt * 25) T.bubbles.push({ x: T.x, y: T.y - Cv.penPx * 0.3, v: Cv.penPx * lerp(0.8, 1.6, Math.random()), r: lerp(0.03, 0.08, Math.random()) * Cv.penPx, t: 0, life: 1.5, ph: Math.random() * 6 });
       stFx(T, dt, wy); if (k >= 1 && storyArt('island')) { T.penA = 1; storyGo(() => stEnterRise(T)); } return;   // 검은 화면 없이 겹쳐 넘어감
     } else if (T.phase === 'dive') {   // (예전) 왼쪽 아래 구멍으로 쏙
@@ -5289,7 +5328,7 @@
     stFx(T, dt, wy); stCam(T, T.x, T.y - Cv.penPx * 0.6, false, dt);
   }
   function stUnderMove(T, dt, D, x0, x1, y0, y1) {   // 물속 헤엄: 링 방향으로 미는 힘 + 떠오르는 힘 + 물 저항 (바다 물 값)
-    const P0 = P.penguin, [mx, my] = readMove2D(), F = pxw(T, P0.moveForce.water) * D.force, MX = pxw(T, P0.maxSpeed.water) * D.maxMul;
+    const P0 = P.penguin, [mx, my] = readMove2D(), F = pxw(T, P0.moveForce.water) * D.force, MX = pxw(T, P0.maxSpeed.water) * D.maxMul * (T.upMul || 1);
     T.vx += mx * F * dt; T.vy += my * F * dt - pxw(T, D.buoy) * dt;
     const dr = Math.exp(-P.friction.water * D.drag * dt); T.vx *= dr; T.vy *= dr; const sp = Math.hypot(T.vx, T.vy); if (sp > MX) { T.vx *= MX / sp; T.vy *= MX / sp; }
     T.x = clamp(T.x + T.vx * dt, x0, x1); T.y = clamp(T.y + T.vy * dt, y0, y1); if (T.y === y1 && T.vy > 0) T.vy = 0;
@@ -5315,7 +5354,10 @@
     if (T.phase === 'rise') {   // 위아래로만: 떠오르는 힘 + 물 저항 + 위아래 입력
       const R = I.rise, P0 = P.penguin, [mx, my] = readMove2D(), F = pxw(T, P0.moveForce.water) * R.force, MX = pxw(T, P0.maxSpeed.water) * R.maxMul;
       T.vy += (my * F - pxw(T, R.buoy)) * dt; T.vy *= Math.exp(-P.friction.water * R.drag * dt); T.vy = clamp(T.vy, -MX, MX);
-      T.vx += mx * F * dt; T.vx *= Math.exp(-P.friction.water * R.drag * dt); T.vx = clamp(T.vx, -MX, MX); T.x = clamp(T.x + T.vx * dt, I.shore + I.penPx * 0.6, I.swimMax); if (Math.abs(mx) > 0.05) stFace(T, mx);   // 좌우로도 헤엄
+      T.vx += mx * F * dt; T.vx *= Math.exp(-P.friction.water * R.drag * dt); T.vx = clamp(T.vx, -MX, MX); T.x = clamp(T.x + T.vx * dt, (T.art.x0 || 0) + I.penPx * 0.8, I.swimMax); if (Math.abs(mx) > 0.05) stFace(T, mx);   // 좌우로도 헤엄 (넓힌 물 왼쪽 끝까지)
+      if (I.white) { const ax = W * STY.camera.anchor[0] / T.sc, ay = H * STY.camera.anchor[1] / T.sc, lw = stWhiteL(T, Math.min(T.y - I.penPx * 0.4 - ay, T.art.h - H / T.sc)),   /* 카메라가 더 못 내려가는 바닥 근처도 */ pen = (lw - (T.x - ax)) / (I.penPx * (I.white.soft || 1.5));   // 수압: 화이트가 보일 만큼 위·왼쪽으로 가면 느려지고 뒤(아래·오른쪽)로 밀림
+        if (pen > 0) { const k = Math.min(pen, 2), PR = I.white.push || 8; T.vx *= Math.exp(-4 * k * dt); T.vy *= Math.exp(-4 * k * dt); T.vx += pxw(T, PR) * 0.6 * k * dt; T.vy += pxw(T, PR) * k * dt; } }
+      if (T.x < I.shore && T.y < wy + I.penPx * 0.9) { T.y = wy + I.penPx * 0.9; if (T.vy < 0) T.vy = 0; }   // 섬·바위 아래는 수면으로 못 나감
       { const yb = T.art.h - I.penPx * (R.floorGap ?? 0.6); T.y += T.vy * dt; if (T.y >= yb) { T.y = yb; if (T.vy > 0) T.vy = 0; T.floorK = Math.min(1, (T.floorK || 0) + dt * 2); } else T.floorK = Math.max(0, (T.floorK || 0) - dt * 3);   /* 아무것도 안 누르면 가라앉고, 그림 아래 끝에선 더 안 내려가고 둥둥 */
         T.bobY = (T.floorK || 0) * Math.sin(S.time * 2) * I.penPx * 0.06; }
       { const k = clamp((R.y - T.y) / (R.y - wy), 0, 1);   // (좌우는 입력대로)
@@ -5327,19 +5369,39 @@
       return;
     }
     if (T.phase === 'swim') {
-      stSwim(T, dt, I.shore, I.swimMax, wy, !T.peachDone);   // 복숭아 먹은 뒤엔 꾹 눌러 잠기듯 미끄러지는 헤엄 없음
+      const wasDash = T.dashOn; stSwim(T, dt, I.shore, I.swimMax, wy, !T.peachDone);   // 복숭아 먹은 뒤엔 꾹 눌러 잠기듯 미끄러지는 헤엄 없음
+      const PP = P.water.porpoise, K = stK(T);
+      if (wasDash && !T.dashOn && PP && PP.enabled && S.time - (T.dashAt ?? S.time) >= PP.minHold) { T.porpAt = S.time; T.dv = T.dv || { h: 0, v: 0 }; T.dv.v -= PP.dipKick; log('porpoiseDip'); }   // 바다: 슬라이딩을 꾹 누르다 떼면 쑥 잠겼다가
+      if (T.porpAt != null && S.time - T.porpAt >= PP.dip) { T.porpAt = null; const a = deg(PP.angleDeg); T.phase = 'iair'; T.g = PP.gravity * K; T.vx = T.dir * PP.speed * Math.cos(a) * K; T.vy = -PP.speed * Math.sin(a) * K; T.dv = null; S.p.air = true; S.bur.pose = 6; stSeaMist(T, T.x, C.WATER_MIST.flap); log('porpoise'); }   // 45° 로 푸슝
+      else if (jump) { const reach = pxw(T, P.water.bellyLaunch.reach) + I.penPx * 0.5;   // 탭: 물가가 앞에 있으면 배치기로 뭍에, 아니면 날개 파닥
+        if (T.dir < 0 && T.x - I.shore < reach) { const BL = P.water.bellyLaunch, q0 = I.path[0], dyU = Math.max(0, (wy - q0[1]) / K) + BL.clearance, vz = Math.sqrt(2 * P.gravity * dyU), tf = (vz + Math.sqrt(vz * vz + 0)) / P.gravity;
+          T.phase = 'iair'; T.g = P.gravity * K; T.vy = -vz * K; T.vx = -Math.max(pxw(T, BL.minSpeed), (T.x - q0[0] + pxw(T, BL.inward)) / Math.max(0.2, tf)); T.belly = true; S.p.air = true; S.bur.pose = null; stSeaDrops(T, T.x, BL.splash); log('bellyLaunch'); }
+        else stSeaMist(T, T.x, C.WATER_MIST.flap); }
       if (T.x <= I.shore + 0.5) { T.phase = 'walk'; T.s = 0; T.v = -0; S.bur.pose = null; p.landAt = S.time; log('islandLand');
-        if (!T.peachDone && !T.peach) { const K = I.peach, q = stPathAt(I.path, Math.min(I.path.len, I.penPx * K.ahead)); T.peach = { x: K.from[0], y: K.from[1], fx: K.from[0], fy: K.from[1], gx: q.x, gy: q.y - I.penPx * 0.14, s: 1, rot: 0, st: 'fall', t: 0 }; log('peachFall'); } }   // 육지에 오르자마자 복숭아가 똑
+        stPeachDrop(T); }   // 육지에 오르자마자 복숭아가 똑
+    } else if (T.phase === 'iair') {   // 물에서 뛰어오름 (푸슝·배치기): 포물선 → 물이면 바다처럼 입수, 물가 안쪽이면 땅에 착지
+      const y0 = T.y; T.vy += T.g * dt; T.x += T.vx * dt; T.y += T.vy * dt; S.p.air = true; S.p.vz = -T.vy / stK(T);
+      if (S.bur.pose === 6) T.rot = clamp(Math.atan2(T.vy, Math.abs(T.vx) + 1e-3), -1.2, 1.2) * (T.dir < 0 ? 1 : -1);   // 푸슝: 날아가는 방향으로 기울임
+      if (T.vy > 0 && T.x <= I.shore) { const q0 = stPathAt(I.path, 0); if (T.y >= q0.y) { T.phase = 'walk'; T.s = 0; T.v = T.vx * 0.3; T.y = q0.y; T.x = q0.x; T.rot = 0; S.p.air = false; S.bur.pose = T.belly ? 7 : null; T.bellyT = T.belly ? P.water.bellyLaunch.landSlide : 0; T.belly = false; p.landAt = S.time; buzz(6); log('islandLand'); stPeachDrop(T); } }
+      else if (T.vy > 0 && T.y >= wy + I.penPx * (STY.water.sink ?? 0.16)) { T.phase = 'swim'; T.rot = 0; S.p.air = false; T.belly = false; T.vx *= 0.5; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); }
+      T.x = clamp(T.x, I.shore - I.penPx * 2, I.swimMax);
     } else if (T.phase === 'walk') {
-      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = mx * q.tx + my * q.ty, F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore);
-      if (Math.abs(m) > 0.1 || Math.abs(mx) > 0.1 || Math.abs(my) > 0.1) { T.v += m * F * dt; T.v *= Math.exp(-P.friction.shore * dt); p.inputAt = S.time; T.sliding = false; }
+      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = mx * q.tx + my * q.ty, F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore), TB = P.toboggan, held = slideHeld() && TB;
+      if (held) {   // 바다 땅과 같은 배 슬라이딩 (터보건): 시작 속도 → 발로 주기적으로 차며 미끄러짐 · 모래 감쇠 · 최고 속도
+        const sg = Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || Math.sign(q.tx * T.dir) || 1);
+        if (!T.tob) { T.tob = true; T.tobT = 0; T.v = sg * Math.max(Math.abs(T.v), pxw(T, P.slideInitialSpeed * P.shoreSlideMul)); log('islandSlide'); }
+        T.tobT += dt; if (T.tobT >= TB.kick.period) { T.tobT -= TB.kick.period; T.v += sg * pxw(T, TB.kick.impulse); p.tobKick = 1; }
+        T.v *= Math.exp(-TB.friction.sand * dt); T.v = clamp(T.v, -pxw(T, TB.maxSpeed), pxw(T, TB.maxSpeed)); T.sliding = true; p.inputAt = S.time;
+      } else if (T.tob) { T.tob = false; T.sliding = false; }
+      if (held) {}
+      else if (Math.abs(m) > 0.1 || Math.abs(mx) > 0.1 || Math.abs(my) > 0.1) { T.v += m * F * dt; T.v *= Math.exp(-P.friction.shore * dt); p.inputAt = S.time; T.sliding = false; }
       else if (q.ty !== 0 && Math.abs(q.ty) > I.slide.minSin) { T.v += pxw(T, I.slide.accel) * q.ty * dt; T.v *= Math.exp(-I.slide.fric * dt); T.sliding = Math.abs(T.v) > MX * 0.25; }   // 입력이 없으면 비탈을 따라 미끄러져 내려감
       else { T.v *= Math.exp(-P.friction.shore * dt); T.sliding = false; }
-      T.v = clamp(T.v, -MX * 1.6, MX); T.s = clamp(T.s + T.v * dt, 0, I.path.len); if (T.s === 0 && T.v < 0) T.v = 0;
+      if (!T.tob) T.v = clamp(T.v, -MX * 1.6, MX); T.s = clamp(T.s + T.v * dt, 0, I.path.len); if (T.s === 0 && T.v < 0) T.v = 0;
       const q2 = stPathAt(I.path, T.s); T.x = q2.x; T.y = q2.y; T.rot = T.sliding ? Math.atan2(q2.ty, q2.tx) * 0 : 0;
       if (Math.abs(T.v) > 1) stFace(T, q2.tx * Math.sign(T.v)); else if (Math.abs(mx) > 0.1) stFace(T, mx);
-      S.bur.pose = T.sliding ? 7 : null; p.vx = Math.abs(T.v) * penH() / I.penPx; p.vy = 0;
-      if (T.s === 0 && mx > 0.3) { T.phase = 'swim'; T.x = I.shore + 2; T.vx = pxw(T, 0.5); stSplash(T, T.x, wy, 8, 0.6); }   // 물가에서 바다 쪽으로 가면 다시 헤엄
+      if (T.bellyT > 0) T.bellyT -= dt; S.bur.pose = T.sliding || T.bellyT > 0 ? 7 : null; p.vx = Math.abs(T.v) * penH() / I.penPx; p.vy = 0;
+      if (T.s === 0 && mx > 0.3) { T.phase = 'swim'; T.x = I.shore + 2; T.vx = pxw(T, 0.5); stWade(T, T.x); }   // 물가에서 바다 쪽으로 가면 다시 헤엄
       if (false) { T.phase = 'peach'; T.t = 0; T.v = 0; p.vx = 0; S.bur.pose = null; T.peach = { x: I.peach.from[0], y: I.peach.from[1], gx: T.x + T.dir * I.penPx * 0.62, gy: T.y, s: 1 }; log('peachFall'); }
       if (T.s >= I.path.len - 2) { T.phase = 'finale'; T.t = 0; T.cam0 = [T.cx, T.cy]; p.vx = 0; S.bur.pose = null; log('storyArrive'); }
     } else if (T.phase === 'peach') {   // (터치한 뒤) 먹음 → 변신(임시: 빛나며 살짝 커짐)
@@ -5469,6 +5531,18 @@
     if (T.sheet) { const Sh = T.sheet, u = Sh.t / Sh.life, hgt = Sh.h * Math.sin(Math.PI * Math.min(1, u * 1.2)) * sc, rx = Sh.r * (0.6 + 0.6 * u) * sc, x = stX(T, Sh.x), y = stY(T, Sh.y), SDs = C.SPLASH_DROPS.sheet, c = C.SPLASH_DROPS.color.join(',');   // 솟았다 무너지는 물 왕관
       if (hgt > 0.5) { ctx.fillStyle = `rgba(${c},${SDs.alpha * 2 * (1 - u)})`; ctx.strokeStyle = `rgba(${c},${SDs.rimAlpha * 2 * (1 - u)})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x - rx, y);
         for (let i = 0; i <= 12; i++) { const a = i / 12, xx = x - rx + a * rx * 2, j = Math.sin(a * 37 + Sh.x) * 0.25 + 0.75; ctx.lineTo(xx, y - hgt * j * Math.sin(Math.PI * a) ** 0.4); } ctx.lineTo(x + rx, y); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+    if (T.ss || T.sd) { const SD = C.SPLASH_DROPS, K = stK(T), FL = STY.seaFlat ?? 0.3, col = SD.color.join(','), Pp = (x, y0, d, z) => [stX(T, x), stY(T, y0 + (d * FL - z) * K)];   // 바다 dropItems 그대로 (물 왕관 막 + 방울)
+      for (const q of T.ss || []) { const SH = SD.sheet, u = q.t / SH.life, hgt = SH.height * q.k * Math.sin(Math.PI * Math.min(1, u * 1.1)), rad = lerp(SH.radius[0], SH.radius[1], Math.sqrt(u)) * (0.7 + 0.3 * q.k), n = SH.points, Bs = [], Ts = [];
+        for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2 + q.ph, j = 0.55 + 0.45 * Math.abs(Math.sin(a * 2.5 + q.ph * 3) * Math.cos(a * 4.1 - q.ph)), ro = rad * (1 + SH.lean * u);
+          Bs.push(Pp(q.x + Math.cos(a) * rad * K, q.y0, Math.sin(a) * rad * 0.8, 0)); Ts.push(Pp(q.x + Math.cos(a) * ro * K, q.y0, Math.sin(a) * ro * 0.8, hgt * j)); }
+        const fade = (1 - u) * (1 - u); ctx.fillStyle = `rgb(${col})`; ctx.globalAlpha = SH.alpha * fade;
+        for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.moveTo(Bs[i][0], Bs[i][1]); ctx.lineTo(Bs[i + 1][0], Bs[i + 1][1]); ctx.lineTo(Ts[i + 1][0], Ts[i + 1][1]); ctx.lineTo(Ts[i][0], Ts[i][1]); ctx.closePath(); ctx.fill(); }
+        ctx.strokeStyle = `rgb(${col})`; ctx.globalAlpha = SH.rimAlpha * fade; ctx.lineWidth = Math.max(0.7, SH.width * K * T.sc); ctx.lineJoin = 'round'; ctx.beginPath(); Ts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+      ctx.fillStyle = `rgb(${col})`;
+      for (const q of T.sd || []) { const [sx, sy] = Pp(q.x, q.y0, q.d, q.z), r = Math.max(SD.minPx || 0.6, q.size * K * T.sc);
+        ctx.globalAlpha = SD.alpha * Math.min(1, q.t * 20); ctx.beginPath(); ctx.ellipse(sx, sy, r, r * (1 + Math.min(1.2, Math.abs(q.vz) * 0.15)), 0, 0, Math.PI * 2); ctx.fill();
+        if (q.big && SD.highlight && r > 1.4) { ctx.fillStyle = '#ffffff'; ctx.globalAlpha = SD.highlight * SD.alpha * Math.min(1, q.t * 20); ctx.beginPath(); ctx.arc(sx - r * 0.3, sy - r * 0.3, r * 0.35, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = `rgb(${col})`; } }
+      ctx.globalAlpha = 1; }
     { const DC = STY.water.drop || { color: C.SPLASH_DROPS.color, alpha: C.SPLASH_DROPS.alpha }; ctx.fillStyle = `rgba(${DC.color.join(',')},${DC.alpha})`; } for (const d of T.drops) { ctx.beginPath(); ctx.arc(stX(T, d.x), stY(T, d.y), Math.max(0.8, d.r * sc), 0, Math.PI * 2); ctx.fill(); }
     ctx.lineWidth = 1; for (const b of T.bubbles) { const a = 0.6 * (1 - b.t / b.life), bx = stX(T, b.x), by = stY(T, b.y), rr = Math.max(1, b.r * sc * 0.6) * 3.2; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.35; ctx.drawImage(bubbleGlow(), bx - rr, by - rr, rr * 2, rr * 2); ctx.restore(); ctx.globalAlpha = 1; /* 살짝 빛남 */ ctx.strokeStyle = `rgba(220,245,255,${a})`; ctx.fillStyle = `rgba(220,245,255,${a * 0.25})`; ctx.beginPath(); ctx.arc(bx, by, Math.max(0.8, b.r * sc * 0.6), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }   // 거품 작게
     for (const q of T.sparks) { const a = 1 - q.t / q.life; ctx.fillStyle = `rgba(255,235,245,${a})`; ctx.beginPath(); ctx.arc(stX(T, q.x), stY(T, q.y), Math.max(1, 0.035 * T.cfg.penPx * sc), 0, Math.PI * 2); ctx.fill(); }
@@ -5490,7 +5564,13 @@
       ctx.save(); ctx.beginPath(); ctx.rect(0, Math.max(0, ys), W, H); ctx.clip(); ctx.globalCompositeOperation = 'screen';
       const tt = S.time, SW = A.sway ?? 0.05, FK = A.flicker ?? 0.35;   // 일렁임: 빛살이 천천히 흔들리고 · 폭이 숨쉬고 · 밝기가 물결처럼 깜빡
       for (let i = 0; i < A.count; i++) { const ph = i * 2.39, a = Math.PI / 2 + ((i + 0.5) / A.count - 0.5) * A.spread + Math.sin(tt * 0.06 + ph) * 0.03 + Math.sin(tt * 0.55 + ph * 1.3) * SW * (0.6 + 0.4 * Math.sin(tt * 0.23 + ph)), wd = len * A.width * (0.6 + 0.4 * Math.sin(ph * 3.1) ** 2) * (1 + 0.18 * Math.sin(tt * 0.8 + ph * 2.1)), al = A.alpha * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tt * 0.4 + ph * 1.7))) * (1 - FK + FK * (0.5 + 0.5 * Math.sin(tt * 1.7 + ph * 2.3) * Math.sin(tt * 0.9 + ph)));
-        ctx.globalAlpha = al * T.rayK; ctx.save(); ctx.translate(sx, sy); ctx.rotate(a - Math.PI / 2); ctx.drawImage(spr, -wd / 2, 0, wd, len); ctx.restore(); }
+        ctx.globalAlpha = al * T.rayK; ctx.save(); ctx.translate(sx, sy); ctx.rotate(a - Math.PI / 2);
+        { const q = RAYP[i % RAYP.length], N = A.slices ?? 12, D = (A.distort ?? 0.6) * wd, rs = 0.25, ow = Math.ceil((wd + D * 2.2) * rs) + 2, oh = Math.ceil(len * rs), ph2 = spr.height / N, sh = oh / N;   // 물결처럼 일그러짐: 빛살을 조각으로 나눠 조각마다 좌우로 다르게 (빛살마다 속도·위상이 달라 불규칙). 작은 보조 캔버스에 이어 붙여 이음매 없이
+          if (rayWarpCv.width < ow || rayWarpCv.height < oh) { rayWarpCv.width = Math.max(rayWarpCv.width, ow); rayWarpCv.height = Math.max(rayWarpCv.height, oh); } const G = rayWarpG; G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, Math.min(rayWarpCv.width, ow + 4), Math.min(rayWarpCv.height, oh + 4)); G.imageSmoothingEnabled = true;   /* 가장자리 바깥도 지움 (이전 빛살 흔적이 선으로 비치지 않게) */
+          for (let k = 0; k < N; k++) { const u = (k + 0.5) / N, dx = D * Math.pow(u, 0.7) * (Math.sin(tt * q[0] + u * q[1] + q[2]) * 0.6 + Math.sin(tt * q[3] - u * q[4] + q[5]) * 0.4);
+            G.drawImage(spr, 0, k * ph2, spr.width, ph2, (ow - wd * rs) / 2 + dx * rs, Math.floor(k * sh), wd * rs, Math.ceil((k + 1) * sh) - Math.floor(k * sh)); }
+          ctx.drawImage(rayWarpCv, 0, 0, ow, oh, -ow / rs / 2, 0, ow / rs, len); }
+        ctx.restore(); }
       const gr = ctx.createRadialGradient(sx, Math.max(ys, sy), 0, sx, Math.max(ys, sy), H * A.glow); gr.addColorStop(0, 'rgba(235,250,255,0.55)'); gr.addColorStop(0.35, 'rgba(190,235,255,0.18)'); gr.addColorStop(1, 'rgba(190,235,255,0)');   // 해 아래 수면 쪽 밝은 빛
       ctx.globalAlpha = T.rayK; ctx.fillStyle = gr; ctx.fillRect(0, Math.max(0, ys), W, H);
       if (A.caustic) { const CA = A.caustic, spr = bubbleGlow(), n = CA.count, dep = CA.depth * T.cfg.penPx * T.sc;   // 수면 바로 아래 일렁이는 빛 무늬 (물결에 비친 햇빛)
@@ -5548,10 +5628,12 @@
       for (const q of m.pins) { const pr = Math.max(0.8, R * K.core[2] * q.s); ffEllipse('core', sx + (Math.cos(ang) * q.ox - Math.sin(ang) * q.oy) * R, sy + (Math.sin(ang) * q.ox + Math.cos(ang) * q.oy) * R * flat, pr, pr * Math.max(flat, 0.7), 0, K.core[1] * a, K.core[3]); } }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
+  const rayWarpCv = document.createElement('canvas'), rayWarpG = rayWarpCv.getContext('2d');
+  const RAYP = (() => { const r = rng(913); return Array.from({ length: 16 }, () => [lerp(0.35, 1.1, r()), lerp(2, 5, r()), r() * 6.28, lerp(0.6, 1.7, r()), lerp(3, 7, r()), r() * 6.28]); })();   // 빛살마다 다른 일렁임 (속도·굴곡·위상)
   let rayCv = null;
   function raySpr() {   // 빛살 한 줄: 가로는 가운데 밝고 양옆으로 부드럽게, 세로는 수면에서 아래로 옅어짐 (한 번만 그림)
     if (rayCv) return rayCv; const w = 64, h = 256, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), id = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = (x + 0.5) / w * 2 - 1, v = y / (h - 1), a = Math.exp(-u * u * 4.5) * Math.pow(1 - v, 1.6) * smooth(0, 0.06, v), i = (y * w + x) * 4; id.data[i] = 215; id.data[i + 1] = 240; id.data[i + 2] = 255; id.data[i + 3] = Math.round(255 * a); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = (x + 0.5) / w * 2 - 1, v = y / (h - 1), a = Math.max(0, (Math.exp(-u * u * 4.5) - 0.0111) / 0.9889) * Math.pow(1 - v, 1.6) * smooth(0, 0.06, v), i = (y * w + x) * 4; id.data[i] = 215; id.data[i + 1] = 240; id.data[i + 2] = 255; id.data[i + 3] = Math.round(255 * a); }
     g.putImageData(id, 0, 0); rayCv = c; return c;
   }
   let stHintOn = false;
