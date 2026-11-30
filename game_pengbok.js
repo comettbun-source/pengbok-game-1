@@ -5593,7 +5593,7 @@
           const gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,236,200,${0.55 + 0.35 * b})`); gr.addColorStop(0.5, `rgba(255,190,200,${0.25 + 0.25 * b})`); gr.addColorStop(1, 'rgba(255,190,200,0)'); ctx.fillStyle = gr; ctx.fillRect(x - r, y - r, r * 2, r * 2);
           ctx.strokeStyle = `rgba(255,245,235,${0.6 * (1 - b)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, PA.w * s2 * (0.7 + 0.9 * b), 0, Math.PI * 2); ctx.stroke(); }
         ctx.save(); ctx.translate(stX(T, cx), stY(T, cy)); ctx.rotate(P1 ? P1.rot || 0 : 0); ctx.drawImage(ps, -PA.w / 2 * s2, -PA.h / 2 * s2, PA.w * s2, PA.h * s2); ctx.restore(); } }
-    stDrawDrips(T); stDrawFireflies(T);   // 종유석 물방울 · 반딧불이: 물속 층 (펭귄 아래)
+    stDrawTrail(T); stDrawDrips(T); stDrawFireflies(T);   // 종유석 물방울 · 반딧불이: 물속 층 (펭귄 아래)
     const inWater = (T.scene === 'cave' || T.scene === 'island') && (T.phase === 'swim' || T.phase === 'drop');
     stDrawPen(T, inWater ? wy : null, (T.phase === 'under' || T.phase === 'dive' || T.phase === 'hole' || T.phase === 'rise' ? 0.8 : 1) * (T.penA ?? 1));   // 동굴 물속은 살짝 옅게
     stDrawFx(T);
@@ -5668,6 +5668,19 @@
       const M = FC.mist; if (M) for (let i = 0; i < M.count; i++) { const ph = i * 2.1, k = (tt * M.speed + i / M.count) % 1, r = lerp(F.w[1] * 0.5, F.w[1] * M.size, k) * sc, x = x1 + Math.sin(ph * 3 + tt * 0.4) * F.w[1] * 0.35 * sc, y = y1 - (0.05 + k * M.rise) * F.w[1] * sc;   // 떨어지는 자리의 물안개: 피어오르며 퍼지고 사라짐
         ctx.globalAlpha = M.alpha * Math.sin(Math.PI * k); ctx.drawImage(spr, x - r, y - r * 0.6, r * 2, r * 1.2); }
       ctx.restore(); ctx.globalAlpha = 1; }
+  }
+  // ── 복숭아를 먹은 뒤: 가야 할 길을 따라 바닥에 흩뿌려진 작은 노란 반짝이 (지나온 곳은 사라짐) ──
+  let glintCv = null; const glintSpr = () => { if (glintCv) return glintCv; const n = 48, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), col = (STY.trail && STY.trail.color) || [255, 222, 110], r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    r.addColorStop(0, 'rgba(255,252,225,1)'); r.addColorStop(0.16, `rgba(${col.join(',')},0.9)`); r.addColorStop(0.45, `rgba(${col.join(',')},0.22)`); r.addColorStop(1, `rgba(${col.join(',')},0)`); g.fillStyle = r; g.fillRect(0, 0, n, n); glintCv = c; return c; };
+  function stDrawTrail(T) {
+    const TR = STY.trail, I = T.cfg; if (!TR || T.scene !== 'island' || !I.path) return; T.trailK = clamp((T.trailK || 0) + (T.peachDone ? 1 : -1) * (1 / 60) / TR.fadeIn, 0, 1); if (T.trailK <= 0.001) return;
+    if (!I.trailPts) { const r = rng(TR.seed || 77), L = stPathLen(I.path), out = []; for (let d = TR.start; d < L - 20; d += lerp(TR.gap[0], TR.gap[1], r())) { const q = stPathAt(I.path, d), n = 1 + (r() < TR.cluster ? 1 + (r() * 2 | 0) : 0);   // 길 위에 불규칙한 간격으로, 가끔 두세 알씩 모여서
+        for (let i = 0; i < n; i++) out.push({ s: d, x: q.x + (r() - 0.5) * TR.spread * 2, y: q.y + (r() - 0.35) * TR.spread * 0.7, r: lerp(TR.size[0], TR.size[1], r() * r()), ph: r() * 6.283, sp: lerp(TR.twinkle[0], TR.twinkle[1], r()) }); } I.trailPts = out; }
+    const spr = glintSpr(), tt = S.time, sc = T.sc, s0 = T.phase === 'walk' || T.phase === 'finale' ? T.s : 0; ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const q of I.trailPts) { const x = stX(T, q.x), y = stY(T, q.y); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
+      const tw = Math.pow(Math.max(0, Math.sin(tt * q.sp + q.ph)), 2), a = T.trailK * smooth(-TR.behind, TR.behind * 0.3, q.s - s0) * (TR.base + (1 - TR.base) * tw); if (a < 0.02) continue;   // 깜빡이며 반짝 · 지나온 곳은 사라짐
+      const rr = Math.max(1.5, q.r * I.penPx * sc * (0.8 + 0.5 * tw)); ctx.globalAlpha = Math.min(1, a * TR.alpha); ctx.drawImage(spr, x - rr, y - rr * 0.8, rr * 2, rr * 1.6); }
+    ctx.restore(); ctx.globalAlpha = 1;
   }
   function stGuideGoal(T) {   // 파란 반딧불이가 안내하는 곳: 동굴 물 위 → 해저 굴 입구, 물속 → 굴 안, 섬 물속 → 수면
     const C2 = T.cfg; if (T.scene === 'cave' && C2.fireflies) { const HC = C2.holeCut; if (T.phase === 'under') return HC.center; if (T.phase === 'swim' || T.phase === 'ledge' || T.phase === 'rock' || T.phase === 'air') return [HC.center[0] + C2.penPx * 1.2, C2.water + C2.penPx * 0.35]; return null; }
