@@ -5670,16 +5670,20 @@
       ctx.restore(); ctx.globalAlpha = 1; }
   }
   // ── 복숭아를 먹은 뒤: 가야 할 길을 따라 바닥에 흩뿌려진 작은 노란 반짝이 (지나온 곳은 사라짐) ──
-  let glintCv = null; const glintSpr = () => { if (glintCv) return glintCv; const n = 48, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), col = (STY.trail && STY.trail.color) || [255, 222, 110], r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-    r.addColorStop(0, 'rgba(255,252,225,1)'); r.addColorStop(0.16, `rgba(${col.join(',')},0.9)`); r.addColorStop(0.45, `rgba(${col.join(',')},0.22)`); r.addColorStop(1, `rgba(${col.join(',')},0)`); g.fillStyle = r; g.fillRect(0, 0, n, n); glintCv = c; return c; };
+  let glintCv = null; const glintSpr = () => {   // 별가루 한 알: 아주 작은 밝은 점 + 가늘게 뻗는 십자 빛 (번지는 덩어리 없이)
+    if (glintCv) return glintCv; const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), id = g.createImageData(n, n), col = (STY.trail && STY.trail.color) || [255, 226, 130], h = n / 2;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = (x + 0.5 - h) / h, dy = (y + 0.5 - h) / h, d = Math.hypot(dx, dy), core = Math.exp(-d * d * 90), halo = Math.exp(-d * d * 14) * 0.16;
+      const ray = Math.max(Math.exp(-dy * dy * 900) * Math.pow(Math.max(0, 1 - Math.abs(dx)), 3), Math.exp(-dx * dx * 900) * Math.pow(Math.max(0, 1 - Math.abs(dy)), 3)) * 0.85, a = Math.min(1, core + halo + ray), w = Math.min(1, core * 1.2 + ray * 0.5), k = (y * n + x) * 4;
+      id.data[k] = col[0] + (255 - col[0]) * w; id.data[k + 1] = col[1] + (255 - col[1]) * w; id.data[k + 2] = col[2] + (255 - col[2]) * w; id.data[k + 3] = Math.round(255 * a); }
+    g.putImageData(id, 0, 0); glintCv = c; return c; };
   function stDrawTrail(T) {
     const TR = STY.trail, I = T.cfg; if (!TR || T.scene !== 'island' || !I.path) return; T.trailK = clamp((T.trailK || 0) + (T.peachDone ? 1 : -1) * (1 / 60) / TR.fadeIn, 0, 1); if (T.trailK <= 0.001) return;
     if (!I.trailPts) { const r = rng(TR.seed || 77), L = stPathLen(I.path), out = []; for (let d = TR.start; d < L - 20; d += lerp(TR.gap[0], TR.gap[1], r())) { const q = stPathAt(I.path, d), n = 1 + (r() < TR.cluster ? 1 + (r() * 2 | 0) : 0);   // 길 위에 불규칙한 간격으로, 가끔 두세 알씩 모여서
         for (let i = 0; i < n; i++) out.push({ s: d, x: q.x + (r() - 0.5) * TR.spread * 2, y: q.y + (r() - 0.35) * TR.spread * 0.7, r: lerp(TR.size[0], TR.size[1], r() * r()), ph: r() * 6.283, sp: lerp(TR.twinkle[0], TR.twinkle[1], r()) }); } I.trailPts = out; }
     const spr = glintSpr(), tt = S.time, sc = T.sc, s0 = T.phase === 'walk' || T.phase === 'finale' ? T.s : 0; ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const q of I.trailPts) { const x = stX(T, q.x), y = stY(T, q.y); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
-      const tw = Math.pow(Math.max(0, Math.sin(tt * q.sp + q.ph)), 2), a = T.trailK * smooth(-TR.behind, TR.behind * 0.3, q.s - s0) * (TR.base + (1 - TR.base) * tw); if (a < 0.02) continue;   // 깜빡이며 반짝 · 지나온 곳은 사라짐
-      const rr = Math.max(1.5, q.r * I.penPx * sc * (0.8 + 0.5 * tw)); ctx.globalAlpha = Math.min(1, a * TR.alpha); ctx.drawImage(spr, x - rr, y - rr * 0.8, rr * 2, rr * 1.6); }
+      const tw = Math.pow(Math.max(0, Math.sin(tt * q.sp + q.ph)), TR.sharp ?? 6), a = T.trailK * smooth(-TR.behind, TR.behind * 0.3, q.s - s0) * (TR.base + (1 - TR.base) * tw); if (a < 0.02) continue;   // 깜빡이며 반짝 · 지나온 곳은 사라짐
+      const rr = Math.max(2.5, q.r * I.penPx * sc * (0.55 + 0.6 * tw)); ctx.globalAlpha = Math.min(1, a * TR.alpha); ctx.drawImage(spr, x - rr, y - rr, rr * 2, rr * 2); }   // 반짝일 때만 십자 빛이 살짝 커짐
     ctx.restore(); ctx.globalAlpha = 1;
   }
   function stGuideGoal(T) {   // 파란 반딧불이가 안내하는 곳: 동굴 물 위 → 해저 굴 입구, 물속 → 굴 안, 섬 물속 → 수면
