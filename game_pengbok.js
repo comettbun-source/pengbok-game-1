@@ -5384,10 +5384,13 @@
       stDrawSnap(T); return;
     }
     stDrawBg(T);
-    if (T.scene === 'island' && T.cfg.rise && T.cfg.rise.rays) { const ys = stY(T, T.cfg.water), A = T.cfg.rise.rays; if (ys < H) { const spr = raySpr(); ctx.save(); ctx.globalCompositeOperation = 'screen';   // 물속 빛살: 부드러운 그라데이션
-        for (let i = 0; i < A.count; i++) { const ph = i * 2.39, x = ((i + 0.5) / A.count + Math.sin(S.time * 0.07 + ph) * 0.04) * W, wd = W * A.width * (0.7 + 0.3 * Math.sin(ph * 3)), al = A.alpha * (0.6 + 0.4 * Math.sin(S.time * 0.35 + ph)), hh = Math.max(0, H - ys) * 1.05;
-          ctx.globalAlpha = al; ctx.save(); ctx.translate(x, Math.max(ys, 0)); ctx.transform(1, 0, A.lean, 1, 0, 0); ctx.drawImage(spr, -wd / 2, 0, wd, hh); ctx.restore(); }
-        ctx.restore(); ctx.globalAlpha = 1; } }
+    if (T.scene === 'island' && T.cfg.rise && T.cfg.rise.rays) { const ys = stY(T, T.cfg.water), A = T.cfg.rise.rays; if (ys < H) { const spr = raySpr(), sx = stX(T, A.sun[0]), sy = stY(T, A.sun[1]), y0 = Math.max(ys, -H), len = Math.hypot(W, H) * 1.3;   // 물속 빛: 수면 위 해 한 점에서 부채꼴로 퍼지는 빛살 (사진처럼)
+      ctx.save(); ctx.beginPath(); ctx.rect(0, Math.max(0, ys), W, H); ctx.clip(); ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < A.count; i++) { const ph = i * 2.39, a = Math.PI / 2 + ((i + 0.5) / A.count - 0.5) * A.spread + Math.sin(S.time * 0.06 + ph) * 0.03, wd = len * A.width * (0.6 + 0.4 * Math.sin(ph * 3.1) ** 2), al = A.alpha * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(S.time * 0.4 + ph * 1.7)));
+        ctx.globalAlpha = al; ctx.save(); ctx.translate(sx, sy); ctx.rotate(a - Math.PI / 2); ctx.drawImage(spr, -wd / 2, 0, wd, len); ctx.restore(); }
+      const gr = ctx.createRadialGradient(sx, Math.max(ys, sy), 0, sx, Math.max(ys, sy), H * A.glow); gr.addColorStop(0, 'rgba(235,250,255,0.55)'); gr.addColorStop(0.35, 'rgba(190,235,255,0.18)'); gr.addColorStop(1, 'rgba(190,235,255,0)');   // 해 아래 수면 쪽 밝은 빛
+      ctx.globalAlpha = 1; ctx.fillStyle = gr; ctx.fillRect(0, Math.max(0, ys), W, H);
+      ctx.restore(); ctx.globalAlpha = 1; } }
     if (T.scene === 'deep' && T.cfg.darkFrom) { const D = T.cfg, k = clamp((T.y - D.exitY) / (D.start[1] - D.exitY), 0, 1), c = STY.darkColor; ctx.fillStyle = `rgba(${c.join(',')},${(D.darkFrom * Math.pow(k, 0.8)).toFixed(3)})`; ctx.fillRect(0, 0, W, H); }   // 깊은 남색 → 수면 쪽 밝은 물색으로 이어짐
     const wy = T.scene === 'cave' ? T.cfg.water : T.scene === 'island' ? T.cfg.water : null;
     if (T.scene === 'deep') { const ys = stY(T, 0); for (let i = 0; i < 4; i++) { const x = ((i * 0.31 + S.time * 0.01) % 1) * W, g = ctx.createLinearGradient(x, ys, x + W * 0.12, H); g.addColorStop(0, 'rgba(200,240,255,0.10)'); g.addColorStop(1, 'rgba(200,240,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, ys); ctx.lineTo(x + W * 0.06, ys); ctx.lineTo(x + W * 0.2, H); ctx.lineTo(x + W * 0.1, H); ctx.closePath(); ctx.fill(); } }   // 위에서 내려오는 빛살
