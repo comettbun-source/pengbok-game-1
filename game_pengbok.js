@@ -5601,7 +5601,7 @@
       const L = STY.credits, TS = STY.creditStyle || {}, a = T.credit; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (TS.dim) { ctx.fillStyle = `rgba(20,14,30,${TS.dim * a})`; ctx.fillRect(0, 0, W, H); }
       L.forEach((str, i) => { let fs = TS.size || 34; ctx.font = `${fs}px 'Gowun Batang', 'Nanum Myeongjo', serif`; const mw = ctx.measureText(str).width; if (mw > W * 0.86) { fs *= W * 0.86 / mw; ctx.font = `${fs}px 'Gowun Batang', 'Nanum Myeongjo', serif`; }
-        ctx.save(); ctx.shadowColor = `rgba(255,255,255,${0.55 * a})`; ctx.shadowBlur = 18; ctx.fillStyle = `rgba(255,255,255,${0.95 * a})`; ctx.fillText(str, W / 2, H * (TS.y ?? 0.42) + i * fs * 1.5 + (1 - a) * 14); ctx.restore(); });
+        ctx.save(); ctx.shadowColor = `rgba(255,255,255,${0.55 * a})`; ctx.shadowBlur = 18; ctx.fillStyle = `rgba(255,255,255,${0.95 * a})`; const ty = H * (TS.y ?? 0.42) + i * fs * 1.5 + (1 - a) * 14; ctx.fillText(str, W / 2, ty); if (TS.bold) { ctx.shadowBlur = 0; ctx.lineJoin = 'round'; ctx.lineWidth = TS.bold * fs / (TS.size || 34); ctx.strokeStyle = ctx.fillStyle; ctx.strokeText(str, W / 2, ty); } ctx.restore(); });   /* bold: 글자 둘레를 같은 색으로 한 번 더 그어 살짝 두껍게 */
     }
     stDrawDark(T); stDrawSnap(T);
   }
