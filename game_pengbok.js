@@ -3596,148 +3596,9 @@
     const { fvx, fvy } = v;
     const lm = deg(Math.max(WC().inertiaTilt.accelDeg, C.penguin.iceLeanDeg, C.floe.relief.slopeLeanDeg)); g.rotate(clamp(p.lean.h, -lm, lm));
     if (artReady()) { drawPenguinArt(g, u, v, p); return; }
-    if (p.sliding || p.belly) {
-      const ax = Math.abs(fvx), len = (0.45 + 0.55 * ax) * (p.mode === 'water' && p.depth === 'deep' ? 1.2 : 1);   // 물속 슬라이딩은 길게 늘어남
-      g.scale(fvx < 0 ? -1 : 1, 1);
-      g.rotate(clamp(Math.atan2(fvy * Math.sin(cam.pitch) * 0.5, ax), -0.35, 0.35));
-      g.fillStyle = COL.black; g.beginPath(); g.ellipse(0, -u * 0.15, u * 0.55 * len, u * 0.2, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = COL.white; g.beginPath(); g.ellipse(-u * 0.02 * len, -u * 0.07, u * 0.42 * len, u * 0.1, 0, 0, Math.PI * 2); g.fill();
-      if (fvy > -0.5) { g.beginPath(); g.arc(u * 0.38 * len, -u * 0.21, u * 0.035, 0, Math.PI * 2); g.fill(); }
-      if (p.mode === 'water' && C.SWIM_FEET && C.SWIM_FEET.slide) drawSwimFeet(g, u, p, -u * 0.5 * len, -u * 0.13, Math.PI);   // 슬라이딩 헤엄: 뒤로 쭉 뻗은 발
-      if (p.mode === 'island' && C.PHYSICS.toboggan) {   // 터보건: 발가락 끝을 바닥에 딛고(준비) → 뒤로 빵! 차고 → 제자리
-        const TB = C.PHYSICS.toboggan, FT = TB.feet, kk = p.tobKick || 0, ph = clamp((p.tobT || 0) / TB.kick.period, 0, 1);
-        const snap = kk > 0 ? Math.pow(kk, 0.6) : 0;           // 차는 순간 확 → 천천히 돌아옴
-        const ang = deg(snap > 0 ? lerp(FT.rest, FT.kick, snap) : lerp(FT.rest, FT.plant, smooth(0.5, 1, ph)));   // + = 아래(바닥 쪽)
-        const reach = u * (FT.reach * snap - FT.tuck * smooth(0.5, 1, ph) * (snap > 0 ? 0 : 1));
-        g.fillStyle = COL.black;
-        for (const o of [0, 1]) {
-          const a2 = ang + (o ? deg(8) : 0), dx = -Math.cos(a2), dy = Math.sin(a2), L = u * FT.length;
-          g.save(); g.translate(-u * 0.46 * len - reach * (o ? 0.8 : 1), -u * (0.09 + o * 0.035)); g.rotate(Math.atan2(dy, dx));
-          g.beginPath(); g.ellipse(L * 0.5, 0, L * 0.55, u * 0.03, 0, 0, Math.PI * 2); g.fill();   // 다리
-          g.beginPath(); g.ellipse(L * 1.0, 0, u * 0.05, u * 0.032, 0, 0, Math.PI * 2); g.fill();   // 발 (끝이 바닥을 짚음)
-          g.restore();
-        }
-      }
-      return;
-    }
-    g.rotate(p.wobble);
-    let swimFeetLater = null;
-    const SWP = C.PENGUIN_RIG && C.PENGUIN_RIG.enabled && C.PENGUIN_RIG.swim;
-    if (SWP && p.mode === 'water' && !p.air && p.lay > SWP.fromDeg) { drawPenguinSwim(g, u, v, p); return; }
-    if (p.lay > 0.5) {
-      // 헤엄 자세: 화면에서 보이는 진행 방향으로 눕힘. 카메라 쪽/반대쪽으로 갈 때는 짧아 보이게
-      const sp2 = Math.hypot(p.vx, p.vy), c2 = Math.cos(cam.yaw), s2 = Math.sin(cam.yaw);
-      const hx = sp2 > 0.05 ? (c2 * p.vx - s2 * p.vy) / sp2 : (p.layDirX || 0);
-      if (sp2 > 0.05) p.layDirX = hx;
-      const a = deg(p.lay), side = hx >= 0 ? 1 : -1, sideShare = Math.abs(hx);
-      g.translate(0, -u * 0.45);
-      g.rotate(side * a * sideShare);
-      g.scale(1, 1 - (1 - Math.cos(a)) * (1 - sideShare) * 0.75);
-      g.translate(0, u * 0.45);
-      if (p.mode === 'water') {   // 몸 뒤쪽에서 거의 수평(살짝 위)으로 뻗은 발 — 물 위로 보이게 (몸을 그린 뒤 그림)
-        // 엉덩이 끝(몸 아래)에서 몸 축을 따라 뒤로 쭉 뻗음. liftDeg 만큼 등 쪽으로 살짝 들림
-        const SF = C.SWIM_FEET, up = deg(SF ? SF.liftDeg : 0);
-        swimFeetLater = [0, -u * (SF ? SF.rootY : 0.04), Math.PI / 2 + side * up];
-      }
-    }
-    g.scale(1 + v.squash * 0.6, 1 - v.squash);
-    if (C.PENGUIN_RIG && C.PENGUIN_RIG.enabled) { drawPenguinRig(g, u, v, p, swimFeetLater); return; }
-    g.fillStyle = COL.black;
-    g.beginPath(); g.ellipse(0, -u * 0.5, u * 0.3, u * 0.5, 0, 0, Math.PI * 2); g.fill();
-    if (swimFeetLater) drawSwimFeet(g, u, p, ...swimFeetLater);
-    const bw = u * 0.22 * clamp(0.3 + 0.7 * fvy, 0, 1);
-    if (bw > 0.5) { g.fillStyle = COL.white; g.beginPath(); g.ellipse(fvx * u * 0.1, -u * 0.4, bw, u * 0.34, 0, 0, Math.PI * 2); g.fill(); }
-    if (fvy > -0.35) {
-      g.fillStyle = COL.white;
-      for (const e of [-1, 1]) {
-        const ex = fvx * u * 0.16 + e * u * 0.09 * Math.max(0.15, fvy);
-        g.beginPath(); g.arc(ex, -u * 0.8, u * 0.04, 0, Math.PI * 2); g.fill();
-      }
-      g.fillStyle = COL.beak;
-      const bx = fvx * u * 0.24;
-      g.beginPath(); g.moveTo(bx - u * 0.05, -u * 0.74); g.lineTo(bx + fvx * u * 0.12, -u * 0.71); g.lineTo(bx - u * 0.05, -u * 0.68); g.fill();
-    }
+    // (그림 원화가 아직 없으면 그리지 않음: 예전 도형 펭귄은 지움)
   }
 
-  // ── 펭귄 몸 틀 (PENGUIN_RIG): 부위별로 그림. 화면에서 보이는 방향(fvx 옆, fvy 카메라 쪽)에 따라 앞·옆·뒤 모습이 섞임 ──
-  // 걸음 위상 p.phase, 몸 기울기 p.wobble(이미 몸 전체에 적용됨), 공중 p.air/p.vz, 숨쉬기 S.time 을 읽기만 함 (물리 상태는 바꾸지 않음)
-  function drawPenguinRig(g, u, v, p, swimFeetLater) {
-    const R = C.PENGUIN_RIG, K = R.colors, { fvx, fvy } = v;
-    const sideShare = Math.abs(fvx), fs = fvx >= 0 ? 1 : -1, front = clamp(fvy, -1, 1);   // front: +1 정면, −1 뒷모습
-    const sp = Math.hypot(p.vx, p.vy), walking = !p.air && p.lay < 0.5 && !(p.mode === 'water' && p.depth === 'deep') && sp > 0.12;
-    const amt = walking ? clamp(sp / 1.2, 0.25, 1) : 0, ph = p.phase || 0, st = Math.sin(ph);
-    const swim = p.lay > 0.5 || (p.mode === 'water' && p.depth === 'deep' && !p.air);
-    const ell = (x, y, rx, ry, rot = 0) => { g.beginPath(); g.ellipse(x * u, y * u, Math.max(0.01, rx * u), Math.max(0.01, ry * u), rot, 0, Math.PI * 2); g.fill(); };
-    const backX = -fvx;                                                 // 화면에서 등 쪽 방향 (옆모습일수록 큼)
-    // 날개: 어깨 위치. 정면/뒷모습 = 양옆, 옆모습 = 가까운 날개는 몸 가운데 앞에, 먼 날개는 몸 뒤에 가려짐
-    const F = R.flipper, breath = Math.sin(S.time * 2.2) * deg(F.idleBreath);
-    const airK = p.air ? clamp(0.4 + p.vz / 4, 0, 1) : 0;
-    const flipperAng = (e) => {                                        // e = −1 왼쪽, +1 오른쪽 (화면 기준). 0 = 아래로 늘어뜨림, + = 바깥으로 벌림
-      const walkOut = walking ? deg(F.swing) * amt * Math.max(0, -st * e) : 0;   // 몸이 반대쪽으로 기울 때 이쪽 날개가 벌어져 균형
-      return deg(F.out) * (walking ? 0.6 + 0.4 * amt : 0.5) + walkOut + breath + deg(F.airUp) * airK;
-    };
-    const drawFlipper = (e, near) => {
-      const sx = F.shoulderX * Math.max(0, 1 - sideShare * 1.1) * e - fvx * (near ? 0.03 : 0.07), sy = F.shoulderY - (near ? 0 : 0.02 * sideShare);   // 옆으로 돌수록 가까운 날개는 몸 가운데로, 먼 날개는 몸 뒤로
-      let a = flipperAng(e) * e * (1 - sideShare);                      // 정면: 좌우로 벌어짐
-      if (sideShare > 0.01) {                                          // 옆모습: 앞뒤로 흔듦 (걸음과 반대 위상) + 뛰면 뒤로 젖힘
-        const sw = (walking ? Math.sin(ph + (near ? 0 : Math.PI)) * deg(F.sideSwing) * amt : 0) - deg(F.airUp) * 0.6 * airK + breath * 0.5;
-        a += (-fs) * (deg(F.out) * 0.4 + sw) * sideShare * (near ? 1 : 0.8);
-      }
-      g.save(); g.translate(sx * u, sy * u); g.rotate(-a); g.fillStyle = K.flipper;
-      g.beginPath(); g.moveTo(-F.w * 0.5 * u, 0); g.quadraticCurveTo(-F.w * 0.9 * u, F.len * 0.55 * u, 0, F.len * u); g.quadraticCurveTo(F.w * 0.9 * u, F.len * 0.55 * u, F.w * 0.5 * u, 0); g.closePath(); g.fill();
-      g.restore();
-    };
-    // 발: 번갈아 들림. 앞모습 = 좌우로 벌어짐, 옆모습 = 발끝이 앞을 향함
-    const FT = R.feet;
-    const drawFoot = (i) => {
-      if (swim) return;
-      const e = i ? 1 : -1, lift = walking ? Math.max(0, Math.sin(ph + (i ? Math.PI : 0))) * FT.lift * amt : 0;
-      const fwd = walking ? Math.sin(ph + (i ? Math.PI : 0) + Math.PI / 2) * FT.stride * amt : 0;
-      const x = FT.x * e * (1 - sideShare * 0.7) + fvx * (0.06 + fwd), y = -lift + (sideShare * e * 0.012);
-      const L = FT.len * (0.55 + 0.45 * sideShare) + 0.02 * Math.max(0, front), W = FT.w;
-      g.save(); g.translate(x * u, y * u); g.rotate(sideShare > 0.3 ? -fs * lift * 2 : e * deg(FT.toeOut) * (1 - sideShare) * 0.4);
-      g.fillStyle = K.feet; ell(fvx * L * 0.35, 0, L * 0.5, W * 0.5); g.restore();
-    };
-    // 꼬리: 엉덩이 뒤. 정면에선 몸에 가려 안 보이고, 옆·뒷모습에서 보임
-    const TL = R.tail;
-    const drawTail = () => {
-      const wag = walking ? -st * deg(TL.wag) * amt : Math.sin(S.time * 1.3) * deg(3);
-      const tx = backX * TL.back * Math.max(0.35, sideShare) , ty = TL.y;
-      g.save(); g.translate(tx * u, ty * u); g.rotate(wag + (sideShare > 0.2 ? -fs * 0.15 : 0)); g.fillStyle = K.body;
-      g.beginPath(); g.moveTo(-TL.w * 0.5 * u, -TL.w * 0.4 * u); g.lineTo((backX >= 0 ? 1 : -1) * TL.len * u * Math.max(0.4, sideShare), TL.len * 0.35 * u); g.lineTo(TL.w * 0.5 * u, -TL.w * 0.4 * u); g.closePath(); g.fill();
-      g.restore();
-    };
-    const butt = walking ? st * R.buttSway * amt : 0;
-    // 그리는 순서: 먼 날개 → (정면이면 꼬리) → 발 → 엉덩이·몸통 → 배 → 머리·얼굴 → 가까운 날개 → (뒷모습이면 꼬리)
-    const nearE = -fs, farE = fs;   // 오른쪽을 보면 카메라엔 펭귄의 오른쪽 옆구리(화면 왼쪽 날개)가 보임
-    if (sideShare > 0.05) drawFlipper(farE, false);
-    if (front >= 0 && !swim) drawTail();
-    drawFoot(0); drawFoot(1);
-    g.fillStyle = K.body;
-    ell(backX * R.hips.back + butt, R.hips.y, R.hips.rx, R.hips.ry, butt * 2);   // 엉덩이 (걸음마다 실룩)
-    ell(0, R.torso.y, R.torso.rx, R.torso.ry);
-    if (swimFeetLater) drawSwimFeet(g, u, p, ...swimFeetLater);
-    // 배: 카메라 쪽을 볼수록 넓게, 옆모습이면 앞쪽으로
-    const B = R.belly, bw = B.rx * clamp(0.45 + 0.55 * front, 0, 1);
-    if (bw > 0.02) { g.fillStyle = K.belly; ell(fvx * B.side + butt * 0.5, B.y, bw, B.ry); }
-    // 머리: 몸 기울기를 일부 되돌려 수평 유지 + 걸음마다 살짝 끄덕
-    const H = R.head, bob = walking ? Math.abs(st) * H.bob * amt : 0;
-    g.save(); g.translate(fvx * H.front * u, (H.y + H.r * 0.6) * u); g.rotate(-(p.wobble || 0) * H.counter); g.translate(0, -(H.r * 0.6 - bob) * u);
-    g.fillStyle = K.body; ell(0, 0, H.r, H.r * 0.95);
-    if (front > -0.35) {                                                 // 얼굴 흰 가면 + 눈 + 부리 (뒷모습이면 안 보임)
-      const FC = R.face, fx = fvx * FC.front, mw = FC.rx * clamp(0.35 + 0.65 * front + 0.3 * sideShare, 0.3, 1);
-      g.fillStyle = K.face; ell(fx, FC.y - H.y, mw, FC.ry);
-      g.fillStyle = K.eye;
-      for (const e of [-1, 1]) { const ex = fx + e * FC.eyeGap * clamp(front, 0.1, 1) + fvx * 0.02; if (sideShare > 0.75 && e === -fs) continue; ell(ex, FC.y - H.y - 0.01, FC.eyeR, FC.eyeR * 1.15); }
-      const BK = R.beak, bx = fvx * (H.r * 0.85), by = BK.y - H.y;
-      g.fillStyle = K.beak; g.beginPath(); g.moveTo((bx - fvx * 0.02 - BK.w * 0.5 * (1 - sideShare)) * u, (by - BK.w * 0.5) * u); g.lineTo((bx + fvx * BK.len) * u, (by + 0.01 + BK.len * 0.25 * front) * u); g.lineTo((bx - fvx * 0.02 + BK.w * 0.5 * (1 - sideShare)) * u, (by + BK.w * 0.5) * u); g.closePath(); g.fill();
-    }
-    g.restore();
-    // 날개: 정면/뒷모습이면 양쪽, 옆모습이면 가까운 쪽만 몸 위에
-    if (sideShare <= 0.05) { drawFlipper(-1, true); drawFlipper(1, true); }
-    else drawFlipper(nearE, true);
-    if (front < 0 && !swim) drawTail();
-  }
 
   // ── 펭귄 원화 (PENGUIN_ART): 포즈별 몸 + 눈 + 날개 + 발 조각을 아틀라스에서 그림 ──
   let artImg = null;
@@ -3896,6 +3757,7 @@
   const tinySil = document.createElement('canvas'), tinySilG = tinySil.getContext('2d'), litCv = document.createElement('canvas'), litG = litCv.getContext('2d'), blurSil = document.createElement('canvas'), blurSilG = blurSil.getContext('2d');
   function lightPenguin(G, u, p, F, side, inW, X0, Y0, RW, RH, kpx) {
     const L = C.PENGUIN_ART.light; if (!L || !L.enabled) return;
+    if (S.story && S.story.scene !== 'cave' && S.story.scene !== 'fall') return;   // 얼음 동굴 이후: 몸 명암(검은 그라데이션) 없이
     G.save(); G.setTransform(kpx, 0, 0, kpx, -X0 * kpx, -Y0 * kpx); G.globalCompositeOperation = 'source-atop';
     const fx = -side;                                           // 화면에서 앞쪽(머리) 방향 부호: side −1(왼쪽 봄) → 앞 = −x
     // 빛 방향: 달 쪽 (화면). 없으면 왼쪽 위
@@ -3960,58 +3822,6 @@
   }
   const e0 = (Fr) => (Fr.eyes[0] ? Fr.eyes[0].ry * 0.5 : 0.01);
 
-  // 기본 헤엄 자세 (사진 참고): 몸은 수면에 수평으로 떠 있고 엉덩이(등 뒤쪽)가 물 위로 올라옴, 목은 뽁 세워 머리를 들고, 발은 뒤 아래에서 파닥파닥
-  // 지역 좌표: 수면 = y −p.sink (그림이 p.sink 만큼 아래로 옮겨져 있음). 위는 −
-  function drawPenguinSwim(g, u, v, p) {
-    const R = C.PENGUIN_RIG, W = R.swim, K = R.colors;
-    const sp2 = Math.hypot(p.vx, p.vy), c2 = Math.cos(cam.yaw), s2 = Math.sin(cam.yaw);
-    const hx = sp2 > 0.05 ? (c2 * p.vx - s2 * p.vy) / sp2 : (p.layDirX || 0);
-    if (sp2 > 0.05) p.layDirX = hx;
-    const side = hx >= 0 ? 1 : -1, sideShare = Math.abs(hx), len = lerp(W.foreshorten, 1, sideShare), front = clamp(v.fvy, -1, 1);
-    const ell = (x, y, rx, ry, rot = 0) => { g.beginPath(); g.ellipse(x * u, y * u, Math.max(0.01, rx * u), Math.max(0.01, ry * u), rot, 0, Math.PI * 2); g.fill(); };
-    const yw = -(p.sink || 0), bob = Math.sin(S.time * W.bobHz * Math.PI * 2) * W.bob;
-    // 목 뽁: 헤엄 자세로 바뀌는 동안 목이 살짝 지나치게 솟았다 자리잡음 (lay 진행도로 계산, 상태 저장 없음)
-    const x = clamp((p.lay - W.fromDeg) / (C.PHYSICS.water.layDeg - W.fromDeg), 0, 1), pop = x + Math.sin(Math.PI * x) * W.popOvershoot;
-    const L = len, P = (x, y) => [x * L * u, (yw + W.bodyDepth + bob + y) * u];   // 수면 기준 몸 좌표 → 캔버스 (+x = 앞)
-    const nk = W.neck.up * pop;                                         // 목이 솟은 정도 (뽁)
-    g.save(); g.scale(side, 1);
-    // 실루엣 (스케치 참고): 꼬리 → 낮은 등 → 엉덩이 살짝 봉긋 → 부드럽게 솟는 목 → 둥근 머리 → 위로 향한 부리 → 목 앞 → 깊고 둥근 가슴 → 긴 배 → 꼬리
-    const sil = () => {
-      g.beginPath();
-      g.moveTo(...P(-0.52, 0.02));
-      g.bezierCurveTo(...P(-0.42, -0.06 - W.rump.up), ...P(-0.24, -0.07 - W.rump.up), ...P(-0.08, -0.04));   // 엉덩이
-      g.bezierCurveTo(...P(0.06, -0.03), ...P(0.12, -0.12 - nk * 0.5), ...P(0.16, -0.2 - nk));                // 목 뒤
-      g.bezierCurveTo(...P(0.18, -0.34 - nk), ...P(0.3, -0.38 - nk), ...P(0.38, -0.33 - nk));                  // 머리 위
-      g.bezierCurveTo(...P(0.43, -0.3 - nk), ...P(0.44, -0.24 - nk), ...P(0.42, -0.2 - nk));                   // 머리 앞
-      g.bezierCurveTo(...P(0.4, -0.12 - nk * 0.4), ...P(0.42, -0.04), ...P(0.42, 0.04));                      // 목 앞
-      g.bezierCurveTo(...P(0.42, 0.18), ...P(0.3, 0.26), ...P(0.12, 0.27));                                     // 가슴 (깊고 둥글게)
-      g.bezierCurveTo(...P(-0.12, 0.28), ...P(-0.38, 0.16), ...P(-0.52, 0.02));                                 // 배 → 꼬리
-      g.closePath();
-    };
-    // 발: 몸 뒤 아래에서 뒤로 뻗어 파닥파닥 (몸보다 먼저 = 뒤에 깔림)
-    { const [fx, fy] = P(-0.4, 0.12); drawSwimFeet(g, u, p, fx, fy, Math.PI - deg(W.feetDownDeg), true); }
-    g.fillStyle = K.body; sil(); g.fill();
-    // 배·가슴·목 앞의 흰 부분: 실루엣 안에서만
-    g.save(); sil(); g.clip();
-    g.fillStyle = K.belly;
-    g.beginPath(); { const [cx, cy] = P(0.02, 0.24); g.ellipse(cx, cy, 0.5 * L * u, 0.1 * u, -0.08, 0, Math.PI * 2); } g.fill();            // 배 아래
-    if (front > -0.5) {
-      g.beginPath(); { const [cx, cy] = P(0.39, -0.06 - nk * 0.5); g.ellipse(cx, cy, 0.05 * u, (0.16 + nk * 0.5) * u, -0.1, 0, Math.PI * 2); } g.fill();   // 목 앞 흰 줄
-      g.fillStyle = K.face; g.beginPath(); { const [cx, cy] = P(0.34, -0.25 - nk); g.ellipse(cx, cy, 0.07 * L * u + 0.02 * u, 0.06 * u, 0, 0, Math.PI * 2); } g.fill();   // 볼
-    }
-    g.restore();
-    if (front > -0.5) { g.fillStyle = K.eye; const [ex, ey] = P(0.36, -0.28 - nk); g.beginPath(); g.ellipse(ex, ey, R.face.eyeR * u, R.face.eyeR * 1.15 * u, 0, 0, Math.PI * 2); g.fill(); }
-    // 부리: 살짝 위로
-    { g.fillStyle = K.beak; const [b0x, b0y] = P(0.41, -0.3 - nk), [b1x, b1y] = P(0.41 + R.beak.len * 1.3 / L, -0.35 - nk), [b2x, b2y] = P(0.42, -0.25 - nk);
-      g.beginPath(); g.moveTo(b0x, b0y); g.lineTo(b1x, b1y); g.lineTo(b2x, b2y); g.closePath(); g.fill(); }
-    // 날개: 가슴 옆에서 뒤로 길게 붙인 고리 모양 (물가에서 천천히 저음)
-    { const [rx0, ry0] = P(0.24, 0.02), sw = Math.sin(S.time * W.flipper.hz * Math.PI * 2) * 0.12;
-      g.save(); g.translate(rx0, ry0); g.rotate(0.12 + sw); g.fillStyle = K.flipper;
-      const fl = W.flipper.len * L * u, fw = W.flipper.w * u;
-      g.beginPath(); g.moveTo(0, -fw * 0.6); g.bezierCurveTo(-fl * 0.4, -fw * 1.1, -fl * 0.9, -fw * 0.4, -fl, fw * 0.2); g.bezierCurveTo(-fl * 0.8, fw * 1.2, -fl * 0.3, fw * 1.1, 0, fw * 0.6); g.closePath(); g.fill();
-      g.restore(); }
-    g.restore();
-  }
 
   // 헤엄 발: (x0, y0)에서 방향 base(라디안, 캔버스 좌표)로 두 발을 뻗고, 번갈아 위아래로 파닥임
   function drawSwimFeet(g, u, p, x0, y0, base, paddle = false) {
@@ -4929,11 +4739,14 @@
   // 미끄러져 들어오는 동안(enter): 굴 테두리 선을 넘은 머리는 굴 속이라 안 보이게 (끼인 그림과 같은 선)
   function drawPenguinRimClip() {
     const B = S.bur, F = FA && FA.stuck && FA.stuck.fit;
-    if (F && F.hole2 && B && (B.phase === 'enter' || B.phase === 'trip') && forestArt()) {   // 둥근 굴 입구: 펭귄을 오프스크린에 그려 굴 속 영역을 지우고 얹음
+    if (F && F.hole2 && B && (B.phase === 'enter' || B.phase === 'trip' || B.phase === 'stuck' || B.phase === 'pop') && forestArt()) {   // (stuck·pop: 끼인 그림이 아직 준비 안 된 기기에서도 같은 자리·각도·잘라내기)   // 둥근 굴 입구: 펭귄을 오프스크린에 그려 굴 속 영역을 지우고 얹음
       const hull = holeHull(); if (!hull) { drawPenguin(); return; }
       ctx.save(); ctx.beginPath(); ctx.rect(-W, -H, W * 3, H * 3); hull.forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();   // 화면 전체 − (굴 속 − 입구 타원) 만 보이게 (오프스크린 없이 잘라 가볍게)
       if (hull.ell && !F.hideOpening) { hull.ell.forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
-      ctx.clip('evenodd');       try { drawPenguin(); } finally { ctx.restore(); } return;
+      ctx.clip('evenodd');
+      { const ek = B.phase === 'enter' ? smooth(1 - (F.matchFrom || 0.45), 1, B.t / BUR.enter.time) : B.phase === 'trip' ? 0 : 1, m = lerp(1, F.match || 1, ek);   // 끝으로 갈수록 끼인 그림과 같은 크기로
+        if (m !== 1) { const q = project(S.p.x, S.p.y, S.p.z); ctx.translate(q[0], q[1]); ctx.scale(m, m); ctx.translate(-q[0], -q[1]); } }
+      try { drawPenguin(); } finally { ctx.restore(); } return;
     }
     if (!F || !F.headK || !B || !(B.phase === 'enter' || B.phase === 'trip') || !forestArt()) { drawPenguin(); return; }
     const c = faScreen(F.fx, F.fy); if (c[2] < rig.near) { drawPenguin(); return; }
@@ -4946,77 +4759,6 @@
   }
   // ── 끼인 그림 굽기 (BAKE.stuck): 테두리 그림자(n겹)·잘라내기·명암을 매 프레임 다시 그리지 않음 ──
   // 굴 근처를 걷는 동안 여러 프레임에 나눠 미리 구워 둠(끼는 자리 크기 × 여유 배율). 그릴 땐 그 장면 크기에 맞춰 늘이기만. 내용 계산은 이전과 같음 (겹친 띠를 미리 한 장으로 합침 = 차례로 얹은 결과)
-  let stBase = null;
-  const bakeOn = () => !!(C.BAKE && C.BAKE.enabled && C.BAKE.stuck !== false);
-  const stCfgKey = () => { const SS = FA.stuck, F = SS.fit; return JSON.stringify([F.fx, F.fy, F.tilt, F.dy, F.bodyK, F.band, F.hole2, F.color, SS.shade, SS.holdPushPx, DPR]); };
-  function stuckGeom(uOverride) {
-    const B = S.bur, SS = FA.stuck, F = SS.fit, c = faScreen(F.fx, F.fy), c2 = faScreen(F.fx, F.fy + 100); if (c[2] < rig.near) return null;
-    const sc = (c2[1] - c[1]) / 100, ang = F.hole2 ? deg(F.artTilt ?? F.tilt ?? 0) : F.deg * Math.PI / 180;
-    const PA = C.PENGUIN_ART, bq = window.PENGUIN_ART && window.PENGUIN_ART.frames[PA.pose.belly].parts.find((q) => q.kind === 'body'), u = uOverride || B.u || penScale(camSpace(S.p.x, S.p.y, S.p.z)[1]);
-    const hp = bq ? bq.h * PA.scale * u * (F.bodyK || SS.bodyK || 1) : 60 * sc, St = window.FOREST_ART.stuck, wpM = Math.max(St[0].w / St[0].h, St[1].w / St[1].h) * hp, pushM = (SS.holdPushPx || 0) * sc;
-    // 캔버스 중심 = 몸 가운데 (앞끝 c 에서 몸 축 방향으로 반 길이). 반지름은 몸(쑥 들어간 모양 포함)을 딱 담을 만큼 → 메모리·굽는 시간 작게
-    const half = (wpM + pushM) / 2, ox = Math.cos(ang) * (half - pushM), oy = Math.sin(ang) * (half - pushM), R = Math.ceil(Math.hypot(half, hp * (0.5 + Math.abs(F.dy || 0))) + 6);
-    return { c, sc, ang, hp, R, ox, oy, hull: F.hole2 ? holeHull() : null, hc: F.hole2 ? faScreen(F.hole2.cx, F.hole2.cy) : c };
-  }
-  function stuckPredict() {   // 끼는 자리(진입 끝)에서의 크기 (지금 카메라 기준)
-    const B = S.bur, E = BUR.enter, x = burX(E.stuckA), y = B.hy + 0.04, z = terrainBaseAt(x, y) + B.pitZ - (E.endDrop || 0); return stuckGeom(penScale(camSpace(x, y, z)[1]));
-  }
-  function newBase(g) { const bk = (C.BAKE && C.BAKE.stuckRes) || 1.25, D2 = DPR * bk, size = Math.max(4, Math.ceil(g.R * 2 * D2)); return Object.assign({}, g, { bk, D2, size, cfg: stCfgKey(), live: null, band: null, bandI: 0, bandTmp: null }); }
-  function bandStep(b, maxPasses) {   // 테두리 그림자 띠를 maxPasses 겹씩 (여러 프레임에 나눔). 끝나면 true
-    const F = FA.stuck.fit; if (!b.hull) return true; const n = F.band.steps; if (b.bandI >= n) return true;
-    if (!b.band) { b.band = document.createElement('canvas'); b.band.width = b.band.height = b.size; b.bandTmp = document.createElement('canvas'); b.bandTmp.width = b.bandTmp.height = b.size; if (!b.band.getContext('2d') || !b.bandTmp.getContext('2d')) throw new Error('stuck band: no canvas memory'); }
-    const T = b.band.getContext('2d'), U = b.bandTmp.getContext('2d'), col = F.color.join(','), ai = 1 - Math.pow(1 - F.band.alpha, 1 / n), ta = deg(F.tilt || 0), ex = -Math.cos(ta), ey = -Math.sin(ta), H2 = F.hole2, ks = (H2 && H2.shadeClip) || 1;
-    for (let m = 0; m < maxPasses && b.bandI < n; m++, b.bandI++) { const i = b.bandI, d = F.band.width * b.hp * Math.pow(1 - i / n, F.band.curve || 1);
-      U.setTransform(1, 0, 0, 1, 0, 0); U.globalCompositeOperation = 'source-over'; U.clearRect(0, 0, b.size, b.size); U.setTransform(b.D2, 0, 0, b.D2, (b.R - b.ox) * b.D2, (b.R - b.oy) * b.D2);
-      U.fillStyle = `rgb(${col})`; hullPath(U, b.hull, b.c[0] + ex * d, b.c[1] + ey * d); U.fill('evenodd');
-      if (b.hull.ell) { U.globalCompositeOperation = 'destination-in'; U.beginPath(); b.hull.ell.forEach((p, j) => { const x = b.hc[0] + (p[0] - b.hc[0]) * ks - b.c[0], y = b.hc[1] + (p[1] - b.hc[1]) * ks - b.c[1]; j ? U.lineTo(x, y) : U.moveTo(x, y); }); U.closePath(); U.fill(); }   // 입구 타원 안에서만
-      T.globalAlpha = ai; T.drawImage(b.bandTmp, 0, 0); }
-    T.globalAlpha = 1; if (b.bandI >= n) { b.bandTmp.width = b.bandTmp.height = 1; b.bandTmp = null; return true; } return false;
-  }
-  function bakeStuck(b, fi, pushOn, full) {   // 끼인 그림 한 장: 그림 → 굴 속 잘라냄 → (full) 밤 명암 + 테두리 그림자
-    const SS = FA.stuck, F = SS.fit, L = window.FOREST_ART.stuck[fi], im = (stuckImgs.clean || stuckImgs)[fi], wp = b.hp * L.w / L.h, push = pushOn ? SS.holdPushPx * b.sc : 0;
-    if (!b.live) { b.live = document.createElement('canvas'); b.live.width = b.live.height = b.size; } const cv = b.live, G = cv.getContext('2d'); if (!G) throw new Error('stuck bake: no canvas memory');   // 한 장만 다시 씀 (아이패드 캔버스 메모리 한도)
-    G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, b.size, b.size);
-    G.setTransform(b.D2, 0, 0, b.D2, (b.R - b.ox) * b.D2, (b.R - b.oy) * b.D2); G.rotate(b.ang); G.imageSmoothingEnabled = true;
-    G.drawImage(im, -push, -b.hp / 2 + F.dy * b.hp, wp, b.hp);
-    if (b.hull) { G.setTransform(b.D2, 0, 0, b.D2, (b.R - b.ox) * b.D2, (b.R - b.oy) * b.D2); G.globalCompositeOperation = 'destination-out'; G.fillStyle = '#000'; hullPath(G, b.hull, b.c[0], b.c[1]); G.fill('evenodd'); }
-    if (full) { G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(6,7,14,${SS.shade})`; G.fillRect(0, 0, b.size, b.size);
-      if (b.hull) { while (!bandStep(b, 999)); G.drawImage(b.band, 0, 0); } }
-    G.globalCompositeOperation = 'source-over'; return cv;
-  }
-  function freeBase(b) { if (!b) return; if (b.live) b.live.width = b.live.height = 1; if (b.band) b.band.width = b.band.height = 1; if (b.bandTmp) b.bandTmp.width = b.bandTmp.height = 1; b.live = b.band = b.bandTmp = null; }
-  function ensureBase(gNeed) {   // 구운 것이 없거나, 설정이 바뀌었거나, 필요한 크기가 구운 해상도보다 크면 새로
-    if (stBase && stBase.cfg === stCfgKey() && gNeed.hp <= stBase.hp * stBase.bk * 1.02) return stBase;
-    freeBase(stBase); stBase = newBase(gNeed); return stBase;
-  }
-  function stuckCanvas(b, fi, pushOn, full) { return bakeStuck(b, fi, pushOn, full); }   // 매 프레임: 그림 → 잘라냄 → 명암 → 구워 둔 그림자 한 장 (가벼움)
-  function stuckWarm() {   // 굴 근처(입구 warmDist 안)·진입·끼임 동안 프레임마다 조금씩: 띠 몇 겹 또는 그림 한 장
-    if (S.stuckErr || !bakeOn() || !FA || !FA.stuck || !FA.stuck.fit || !stuckReady() || !forestArt()) return;
-    const B = S.bur; if (B.under && stBase) { freeBase(stBase); stBase = null; return; }   // 굴 속으로 들어가면 구운 것 정리
-    if (!(B.phase === 'stuck' || B.phase === 'enter' || (B.phase === 'open' && S.p.mode === 'island' && penA() > -((C.BAKE && C.BAKE.warmDist) || 9)))) return;
-    let b = stBase; if (!b || b.cfg !== stCfgKey()) { const g = stuckPredict(); if (!g) return; b = ensureBase(g); return; }
-    try { if (!bandStep(b, (C.BAKE && C.BAKE.warmPasses) || 6)) return;
-    } catch (e) { freeBase(stBase); stBase = null; if (!S.stuckErr) { S.stuckErr = String(e); console.error('stuck warm', e); } }
-  }
-  function drawStuckFit() {
-    const B = S.bur, SS = FA.stuck, F = SS.fit, fl = SS.flap && (B.flapK || 0) > 0.5 ? Math.floor((B.flapPh || 0) / Math.PI) : 0, fi = (B.presses + fl) % 2;
-    const g = stuckGeom(); if (!g) return;
-    if (!bakeOn()) { freeBase(stBase); stBase = null; }   // ?bake=off: 매 프레임 다시 그림 (비교용)
-    const b = bakeOn() ? ensureBase(g) : newBase(Object.assign({}, g)), f = g.hp / b.hp;   // 지금 크기 / 구운 기준 크기
-    const pushOn = SS.holdPushPx != null ? B.phase === 'stuck' && (actionHeld() || B.flapOn) : false, shk = B.phase === 'stuck' && SS.around ? smooth(0, SS.around.fadeIn, B.t) : 1;
-    let k = 1, al = 1; if (B.phase === 'pop') { const uu = clamp(B.t / BUR.popTime, 0, 1); k = 1 - 0.7 * uu * uu; al = 1 - smooth(0.3, 1, uu); }
-    const sh = burShake(g.hp * 1.6), c = g.c, sc = g.sc, Rd = b.R * f, dx = b.ox * f - Rd, dy = b.oy * f - Rd;
-    if (SS.around) { const AR = SS.around, Ho = F.hole2 || SS.hole, ch = faScreen(Ho.cx, Ho.cy), A = Ho.a * sc, Bm = Ho.b * sc, ka = (B.phase === 'pop' ? al : 1) * smooth(0, AR.fadeIn, B.t + (B.phase === 'pop' ? 9 : 0)), rx = A / 2 * AR.rx, ry = Bm / 2 * AR.ry;   // 박힌 자리 둘레 어둠
-      if (ka > 0.01) { ctx.save(); ctx.translate(ch[0], ch[1]); ctx.rotate(Ho.deg * Math.PI / 180); ctx.scale(1, ry / rx); const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx); rg.addColorStop(0, `rgba(2,2,5,${AR.alpha * ka})`); rg.addColorStop(0.55, `rgba(2,2,5,${AR.alpha * 0.6 * ka})`); rg.addColorStop(1, 'rgba(2,2,5,0)'); ctx.fillStyle = rg; ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore(); } }
-    ctx.save(); ctx.translate(c[0] + (sh ? sh[0] : 0), c[1] + (sh ? sh[1] : 0)); if (sh) ctx.rotate(sh[2] * 0.4); ctx.scale(k, k); ctx.imageSmoothingEnabled = true;
-    if (shk < 0.999) { ctx.globalAlpha = al; ctx.drawImage(stuckCanvas(b, fi, pushOn, false), dx, dy, Rd * 2, Rd * 2); }   // 끼는 순간 0.1초: 밝은 몸 → 그늘진 몸으로 겹쳐 바뀜
-    const full = stuckCanvas(b, fi, pushOn, true);
-    if (!b.checked) { b.checked = true;   // 처음 한 번: 실제로 그려졌는지 몸통 몇 점의 알파를 읽어 확인 (아이패드 엔진은 메모리가 모자라면 오류 없이 빈 캔버스)
-      let ok = false; try { const g2 = full.getContext('2d'); for (const t of [0.55, 0.7, 0.85]) { const L0 = window.FOREST_ART.stuck[fi], wp = b.hp * L0.w / L0.h, px = Math.round((b.R - b.ox + Math.cos(b.ang) * wp * t) * b.D2), py = Math.round((b.R - b.oy + Math.sin(b.ang) * wp * t + b.hp * (FA.stuck.fit.dy || 0)) * b.D2); if (g2.getImageData(px, py, 1, 1).data[3] > 0) { ok = true; break; } } } catch (_) { ok = true; }
-      if (!ok) { ctx.restore(); ctx.globalAlpha = 1; throw new Error('stuck bake: blank canvas'); } }
-    ctx.globalAlpha = al * shk; ctx.drawImage(full, dx, dy, Rd * 2, Rd * 2); ctx.restore(); ctx.globalAlpha = 1;
-    if (!bakeOn()) freeBase(b);
-  }
   function stuckBanded(fi, g, wp, y0) {   // 명암 본 위에 입구 테두리 그림자를 그림 좌표로 한 번 입힘 (몸 안에서만, 작은 캔버스). 크기가 바뀌면 다시
     const F = FA.stuck.fit; if (!stuckImgs.shaded || !stuckImgs.shaded[fi] || stuckImgs.bandBad || !g.hull || !g.hull.ell || !F.band) return null;
     const bd = stuckImgs.banded || (stuckImgs.banded = []), key = Math.round(g.hp * 10) + '|' + Math.round(g.c[0]) + '|' + Math.round(g.c[1]); if (bd[fi] && bd[fi].key === key) return bd[fi];
@@ -5046,12 +4788,19 @@
     ctx.globalAlpha = al * shk; ctx.drawImage(imS, -push, y0, wp, g.hp); ctx.restore();
     ctx.restore(); ctx.globalAlpha = 1;
   }
+  function stuckGeom(uOverride) {
+    const B = S.bur, SS = FA.stuck, F = SS.fit, c = faScreen(F.fx, F.fy), c2 = faScreen(F.fx, F.fy + 100); if (c[2] < rig.near) return null;
+    const sc = (c2[1] - c[1]) / 100, ang = F.hole2 ? deg(F.artTilt ?? F.tilt ?? 0) : F.deg * Math.PI / 180;
+    const PA = C.PENGUIN_ART, bq = window.PENGUIN_ART && window.PENGUIN_ART.frames[PA.pose.belly].parts.find((q) => q.kind === 'body'), u = uOverride || B.u || penScale(camSpace(S.p.x, S.p.y, S.p.z)[1]);
+    const hp = bq ? bq.h * PA.scale * u * (F.bodyK || SS.bodyK || 1) : 60 * sc, St = window.FOREST_ART.stuck, wpM = Math.max(St[0].w / St[0].h, St[1].w / St[1].h) * hp, pushM = (SS.holdPushPx || 0) * sc;
+    // 캔버스 중심 = 몸 가운데 (앞끝 c 에서 몸 축 방향으로 반 길이). 반지름은 몸(쑥 들어간 모양 포함)을 딱 담을 만큼 → 메모리·굽는 시간 작게
+    const half = (wpM + pushM) / 2, ox = Math.cos(ang) * (half - pushM), oy = Math.sin(ang) * (half - pushM), R = Math.ceil(Math.hypot(half, hp * (0.5 + Math.abs(F.dy || 0))) + 6);
+    return { c, sc, ang, hp, R, ox, oy, hull: F.hole2 ? holeHull() : null, hc: F.hole2 ? faScreen(F.hole2.cx, F.hole2.cy) : c };
+  }
   function drawStuckSprite() {   // 끼인 그림 (굴 입구에 맞춘 방식). 굽기에 실패하면(기기 메모리 등) 사라지지 않게 보통 펭귄으로
     if (!FA.stuck.fit) return;
-    if (S.stuckErr || !bakeOn()) { drawStuckDirect(); return; }   // 한 번 실패하면 다시 굽지 않음 (매 프레임 캔버스를 새로 만들지 않게)
-    try { drawStuckFit(); }
-    catch (e) { try { ctx.restore(); } catch (_) {} ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; freeBase(stBase); stBase = null; if (!S.stuckErr) { S.stuckErr = String(e); console.error('stuck', e); } try { drawStuckDirect(); } catch (_) { drawPenguin(); } }
-  }   // 끼인 그림 (굴 입구에 맞춘 방식만 남김)
+    drawStuckDirect();
+  }
   // 그림 판의 원본 좌표 (X, Y) → 화면: 그 자리 땅을 투영하고 땅에서의 세로 배율로 올림 (그림 판은 평평한 그림이라 위아래로 원근 왜곡 없이. 굴·끼인 그림도 같은 식)
   function faRaw(X) {   // 그림 판 X 의 땅 투영 · 땅에서 1 위 투영
     const B = S.bur, x = burX(faA(X)), SD = FA.shoreDrop, y = SD && FA.shoreY != null ? lerp(B.hy, FA.shoreY, smooth(SD[0], SD[1], X)) : B.hy;   // 해안 쪽 끝은 바위와 같은 깊이 (카메라가 움직여도 바위 뒤에 그대로)
@@ -5142,9 +4891,9 @@
     B.rim = clamp(1 - rimD / BUR.rimGlow.range, 0, 1) * lfBright(f);
   }
   function stepBurrow(dt) {
-    const B = S.bur; if (!B || B.under) { if (stBase) { freeBase(stBase); stBase = null; } return; } const p = S.p, E = BUR.enter;   // 굴 속에선 구운 끼인 그림 정리 (메모리)
+    const B = S.bur; if (!B || B.under) return; const p = S.p, E = BUR.enter;   // 굴 속에선 구운 끼인 그림 정리 (메모리)
     if (!faState || !faState.ready) forestArt();
-    stuckReady(); stuckWarm();   // 끼인 그림 두 장을 미리 불러 두고, 진입 중에 미리 구워 둠 (끼는 순간 디코딩하느라 머리가 한동안 보이던 지연 없앰)   // 배경 원화 밤빛 입히기: 그림이 불러와지는 대로 한 번 (굴 근처에서 처음 할 때 끊기지 않게)
+    stuckReady();   // 끼인 그림 두 장을 미리 불러 두고, 진입 중에 미리 구워 둠 (끼는 순간 디코딩하느라 머리가 한동안 보이던 지연 없앰)   // 배경 원화 밤빛 입히기: 그림이 불러와지는 대로 한 번 (굴 근처에서 처음 할 때 끊기지 않게)
     B.t += dt; B.shake = Math.max(0, B.shake - dt * 4); B.push = Math.max(0, B.push - dt * 3);
     for (const q of B.dirt) { q.t += dt; q.vz -= 7 * dt; q.a += q.va * dt; q.h = Math.max(0, q.h + q.vz * dt); }
     B.dirt = B.dirt.filter((q) => q.t < q.life);
@@ -5226,6 +4975,7 @@
   }
   function tripTilt() {   // 자동 넘어짐: 발(그림 기준점)을 축으로 진행 방향(화면)으로 tiltDeg 까지 기울며 엎어짐
     const B = S.bur, AT = BUR.autoTrip, HF = FA && FA.stuck && FA.stuck.fit;
+    if (B && (B.phase === 'stuck' || B.phase === 'pop') && HF && HF.hole2 && forestArt()) return deg(HF.tilt || 0);
     if (B && B.phase === 'enter' && HF && HF.hole2 && forestArt()) { const e = enterEase(clamp(B.t / BUR.enter.time, 0, 1)), E = BUR.enter; return deg(HF.tilt || 0) * (E.arc ? smooth(E.tiltFrom ?? 0.35, 1, e) : e); }   // 떠오른 뒤 내려가는 동안 머리를 숙임   // 굴로 들어갈 때: 머리를 굴 쪽으로 숙임
     if (!B || B.phase !== 'trip' || !AT || B.t >= AT.fallTime) return 0;
     const k = clamp(B.t / AT.fallTime, 0, 1), dir = Math.sign(project(burX(1), B.hy, 0)[0] - project(burX(0), B.hy, 0)[0]) || -1;
@@ -5343,30 +5093,6 @@
   }
   // ── 지하: 가파른 흙굴을 배로 주우욱 → 완만하게 휘어 얕은 물에 찰박 → 고요 → 분홍 꽃잎 → 조작 돌려줌 ──────
   // s = 굴 입구에서 안쪽(화면 왼쪽)으로 거리, y = 높이 (위 +). 같은 옆보기 · 같은 캐릭터 크기 (끼었을 때의 화면 크기)
-  const caveY0 = () => { const V = BUR.cave; return -V.slope * V.steepLen - V.slope * V.curveLen / 2; };   // 굴이 평평해지는 높이
-  function caveFloor(s) {
-    const V = BUR.cave, S1 = V.steepLen, L = V.curveLen, S2 = S1 + L, y2 = caveY0();
-    if (s <= 0) return 0;
-    if (s <= S1) return -V.slope * s;
-    if (s <= S2) { const u = s - S1; return -V.slope * S1 - V.slope * (u - u * u / (2 * L)); }
-    return y2 - V.poolDepth * smooth(S2 - 0.2, S2 + 0.9, s) + 0.6 * smooth(V.poolEnd - 2, V.poolEnd + 2, s);
-  }
-  const caveSlope = (s) => (caveFloor(s - 0.02) - caveFloor(s + 0.02)) / 0.04;   // 왼쪽으로 갈 때 내려가는 기울기 (+ = 내리막)
-  const caveWater = () => caveY0() + BUR.cave.waterUp;
-  const caveWaterS = () => { const V = BUR.cave; return V.steepLen + V.curveLen + 0.05; };   // 물이 시작되는 곳
-  function caveCeil(s) { const V = BUR.cave, k = smooth(V.steepLen + V.curveLen - 1.5, V.steepLen + V.curveLen + 3, s); return caveFloor(s) + lerp(V.tunnelH, V.caveH, k) + Math.sin(s * 1.7) * 0.08 + (s < 0 ? 0 : 0); }
-  function buildCaveDeco() {   // 흙 얼룩 · 잔뿌리 · 앞쪽 뿌리 가닥 (한 번만)
-    const r = rng(9091), V = BUR.cave, B = S.bur, deco = { blobs: [], roots: [], fg: [] };
-    for (let s = -3; s < V.poolEnd + 6; s += 0.35) {
-      for (let k = 0; k < 3; k++) deco.blobs.push({ s: s + r() * 0.35, y: caveFloor(s) + lerp(-3, V.caveH + 3, r()), rx: lerp(0.15, 0.6, r()), ry: lerp(0.06, 0.22, r()), lit: r() < 0.45 });
-      if (r() < 0.75) deco.roots.push({ s: s + r() * 0.3, top: true, len: lerp(0.15, s > V.steepLen + V.curveLen ? 1.6 : 0.55, Math.pow(r(), 1.4)), w: lerp(0.012, 0.04, r()), bend: (r() - 0.5) * 0.5, ph: r() * 6 });
-      if (r() < 0.3 && s < V.steepLen + V.curveLen) deco.roots.push({ s: s + r() * 0.3, top: false, len: lerp(0.08, 0.25, r()), w: lerp(0.01, 0.025, r()), bend: (r() - 0.5) * 0.6, ph: r() * 6 });
-    }
-    for (let s = 0; s < V.steepLen + V.curveLen + 4; s += lerp(0.9, 1.8, r())) deco.fg.push({ s, top: r() < 0.6, len: lerp(0.5, 1.4, r()), w: lerp(0.05, 0.12, r()), bend: (r() - 0.5) * 0.8 });   // 화면 앞을 빠르게 지나가는 굵은 뿌리·흙
-    B.deco = deco;
-  }
-  // ── 이야기 장면 (CONFIG.STORY): 굴을 빠져나오면 <1> 떨어지는 굴(임시) → <2> 얼음 동굴 → <3> 물속 → <4> 벚꽃 섬 → 꼭대기 · 크레딧 ──────
-  // 옆보기 그림 판. 좌표는 각 그림 원본 px (y 아래로 +). 펭귄 화면 크기는 굴에 끼었을 때와 같음 → 배경을 penPx 비율로 확대해 펭귄을 따라감
   const STY = C.STORY, stImgs = {};
   function storyArt(key) {   // 배경 타일을 ImageBitmap 으로 (처음 부르면 불러오기 시작, 다 되면 반환)
     const A = window.STORY_ART && window.STORY_ART[key]; if (!A) return null;
@@ -5386,7 +5112,6 @@
     stSnap();
     const B = S.bur, p = S.p; B.under = true; B.phase = 'story'; B.t = 0; B.hidePen = false; B.pose = 6; if (!B.u) B.u = penScale(4);
     if (faState && faState.tiles) { for (const t of faState.tiles) { try { if (t.img && t.img.close) t.img.close(); } catch (_) {} } faState = null; }   // 섬 숲 그림은 놓아줌 (메모리). '처음으로' 하면 다시 불러옴
-    if (stBase) { freeBase(stBase); stBase = null; }
     Object.assign(p, { mode: 'island', air: false, sliding: false, belly: false, depth: null, wclass: null, waterDepth: 0, sink: 0, vx: 0, vy: 0, vz: 0, sit: false, tobKick: 0 });
     try { hideHint(); } catch (_) {}   // 시작 안내 문구는 닫음
     S.story = { scene: 'fall', t: 0, fade: 0, snapA: 1, fadeTo: 0, next: null, u: B.u, sc: 1, cx: 0, cy: 0, x: 0, y: 0, vx: 0, vy: 0, dir: -1, rot: 0, grow: 1, drops: [], rips: [], bubbles: [], sparks: [], phase: 'fall', cfg: null, art: null };
@@ -5447,7 +5172,6 @@
       return;
     }
     if (T.scene === 'cave') { stepCave(T, dt, jump); return; }
-    if (T.scene === 'deep') { stepDeep(T, dt); return; }
     if (T.scene === 'island') { stepIsland(T, dt, jump); return; }
   }
   function ledgeY(L, x) { const P2 = L.pts; if (x <= P2[0][0]) return P2[0][1]; for (let i = 1; i < P2.length; i++) if (x <= P2[i][0]) { const a = P2[i - 1], b = P2[i]; return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0])); } return P2[P2.length - 1][1]; }
@@ -5466,7 +5190,7 @@
       { const mxs = readMove2D()[0]; if (T.x <= Cv.minX + 0.5 && mxs < -0.2) stOnLedge(T, Cv.ledges.mound, Cv.minX - 4, T.vx); }   // 물가에 닿으면 올라섬
       if (jump) stJump(T, Cv.waterJump || 1.4);   // 물에서 튀어 올라 돌 위로
       { const rk = T.phase === 'swim' && Cv.rocks.find((r) => !r[3] && T.x > r[0] + Cv.penPx * 0.15 && T.x < r[1] - Cv.penPx * 0.15); if (rk) { const dy = Math.max(8, T.y - rk[2] + Cv.penPx * 0.2); T.vy = -Math.sqrt(2 * pxw(T, P.gravity) * dy); T.phase = 'air'; S.p.air = true; S.bur.pose = null; T.vx *= 0.5; } }   // 헤엄쳐 바위에 닿으면 기어 올라감
-      const my = readMove2D()[1]; if (T.phase === 'swim' && (slideHeld() || my > 0.45)) { /* 발바닥 버튼 꾹(또는 아래로) = 잠수 */ T.phase = 'under'; T.vy = pxw(T, 1.4); T.rot = 0; stSplash(T, T.x, wy, 8, 0.5); log('caveDive'); }   // 아래로 누르면 직접 잠수
+      const my = readMove2D()[1]; if (T.phase === 'swim' && (slideHeld() || my > 0.45)) { /* 발바닥 버튼 꾹(또는 아래로) = 잠수 */ if (!T.dived) T.dived = T.t; T.phase = 'under'; T.vy = pxw(T, 1.4); T.rot = 0; stSplash(T, T.x, wy, 8, 0.5); log('caveDive'); }   // 아래로 누르면 직접 잠수
     } else if (T.phase === 'air' || T.phase === 'rock') {
       if (T.phase === 'air') {
         const y0 = T.y; T.vy += g * dt; T.y += T.vy * dt; T.x = clamp(T.x + T.vx * dt, Cv.airMin, Cv.airMax); p.vz = -T.vy * penH() / Cv.penPx; p.air = true;
@@ -5493,10 +5217,11 @@
       const x0 = L.pts[0][0], x1 = L.pts[L.pts.length - 1][0]; T.x = clamp(T.x + T.vx * dt, x0, x1); T.y = ledgeY(L, T.x);
       if (Math.abs(mx) > 0.05) { p.inputAt = S.time; stFace(T, mx); } else if (Math.abs(T.vx) > 3) stFace(T, T.vx);
       const sliding = T.slideIn || (Math.abs(T.vx) > MX * 0.7 && (slip || Math.abs(mx) < 0.1)); S.bur.pose = sliding ? 7 : null; T.rot = sliding ? Math.atan(sl) * (T.dir < 0 ? 1 : -1) * 0 : 0; p.vx = Math.abs(T.vx) * penH() / Cv.penPx; p.vy = 0;
-      if (slideHeld() && L.water) { T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.2; T.vy = pxw(T, 1.4); stSplash(T, T.x, wy, 10, 0.7); }   // 꾹 = 바로 잠수
+      if (slideHeld() && L.water) { if (!T.dived) T.dived = T.t; T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.2; T.vy = pxw(T, 1.4); stSplash(T, T.x, wy, 10, 0.7); }   // 꾹 = 바로 잠수
       else if (jump) stJump(T, 1);
       else if ((L.water === 'left' && T.x <= x0 + 0.5 && T.vx <= 0) || (L.water === 'right' && T.x >= x1 - 0.5 && T.vx >= 0)) { if (T.slideIn) { T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.25; T.vy = pxw(T, Cv.arrive[2] || 3); T.vx *= 0.5; stPlunge(T, T.x, wy, Cv.arrive[1]); log('cavePlunge'); } else { T.phase = 'swim'; T.x = clamp(T.x, Cv.minX, Cv.maxX); stSplash(T, T.x, wy, 10, 0.7); } }   // 물로 들어감 (도착 미끄럼이면 풍덩)
     } else if (T.phase === 'under') {   // 물속: 좌우·위아래 자유 (떠오르는 힘 + 물 저항). 왼쪽 아래 구멍에 들어가면 <3>
+      if (slideHeld()) T.vy += pxw(T, Cv.holdDive || 4) * dt;   // 꾹 누르고 있으면 점점 깊이
       stUnderMove(T, dt, Cv, Cv.uMinX, Cv.uMaxX || Cv.maxX, wy + Cv.penPx * 0.05, Cv.floorY);
       if (T.y <= wy + Cv.penPx * 0.12 && T.vy < 0) { T.phase = 'swim'; T.rot = 0; T.vy = 0; stSplash(T, T.x, wy, 10, 0.6); }   // 수면으로 올라옴
       else if (T.x < Cv.exit[0] && T.y > Cv.exit[1]) { T.phase = 'hole'; T.t = 0; T.h0 = [T.x, T.y, T.sc, T.cx, T.cy]; log('caveHole'); }   // 구멍으로: 가까이 다가가며 어둠 속으로
@@ -5505,19 +5230,14 @@
       T.x = lerp(x0, HC.center[0], e); T.y = lerp(y0, HC.center[1], e); T.rot += (-0.6 - T.rot) * ease(4, dt); T.sc = sc0 * lerp(1, HC.zoom, e);
       T.cx = lerp(cx0, HC.center[0], e); T.cy = lerp(cy0, HC.center[1], e); T.darkA = smooth(0.35, 1, k); T.penA = 1 - smooth(0.3, 0.8, k);
       if (Math.random() < dt * 25) T.bubbles.push({ x: T.x, y: T.y - Cv.penPx * 0.3, v: Cv.penPx * lerp(0.8, 1.6, Math.random()), r: lerp(0.03, 0.08, Math.random()) * Cv.penPx, t: 0, life: 1.5, ph: Math.random() * 6 });
-      stFx(T, dt, wy); if (k >= 1) { T.penA = 1; stEnterDeep(T); T.darkA = 1; T.darkIn = true; } return;
+      stFx(T, dt, wy); if (k >= 1) { T.penA = 1; stEnterRise(T); T.darkA = 1; T.darkIn = true; } return;
     } else if (T.phase === 'dive') {   // (예전) 왼쪽 아래 구멍으로 쏙
       const k = clamp(T.t / Cv.diveTime, 0, 1), e = k * k * (3 - 2 * k), D = Cv.diveTo;
       T.x = lerp(T.d0[0], D[0], e); T.y = lerp(T.d0[1], D[1], e) - Math.sin(Math.PI * e) * Cv.penPx * 0.4; T.rot = -lerp(0, 1.15, Math.min(1, k * 1.6)); S.bur.pose = 6;
       if (Math.random() < dt * 30) T.bubbles.push({ x: T.x, y: T.y - Cv.penPx * 0.3, v: Cv.penPx * lerp(0.8, 1.6, Math.random()), r: lerp(0.03, 0.08, Math.random()) * Cv.penPx, t: 0, life: 1.5, ph: Math.random() * 6 });
-      if (k >= 0.75) storyGo(() => stEnterDeep(T));
+      if (k >= 0.75) storyGo(() => stEnterRise(T));
     }
     stFx(T, dt, wy); stCam(T, T.x, T.y - Cv.penPx * 0.6, false, dt);
-  }
-  function stEnterDeep(T) {
-    storyFree('cave'); storyScene(T, 'deep'); if (!T.art) T.waitDeep = true;
-    const D = T.cfg; T.x = D.start[0]; T.y = D.start[1]; T.vx = -pxw(T, 1.6); T.vy = 0; T.phase = 'swim'; stFace(T, -1); S.bur.pose = 6; T.next = null; T.fadeTo = 0;
-    if (T.art) stCam(T, T.x, T.y, true); storyArt('island');
   }
   function stUnderMove(T, dt, D, x0, x1, y0, y1) {   // 물속 헤엄: 링 방향으로 미는 힘 + 떠오르는 힘 + 물 저항 (바다 물 값)
     const P0 = P.penguin, [mx, my] = readMove2D(), F = pxw(T, P0.moveForce.water) * D.force, MX = pxw(T, P0.maxSpeed.water) * D.maxMul;
@@ -5528,18 +5248,9 @@
     const ang = clamp(Math.atan2(-T.vy, Math.abs(T.vx) + 1e-3), -1.3, 1.3); T.rot += ((T.dir < 0 ? ang : -ang) - T.rot) * ease(6, dt); S.bur.pose = 6;
     if (Math.random() < dt * (D.bubbles || 7) * (0.5 + sp / MX)) T.bubbles.push({ x: T.x - T.dir * D.penPx * 0.3, y: T.y - D.penPx * 0.4, v: D.penPx * lerp(0.9, 2, Math.random()), r: lerp(0.02, 0.07, Math.random()) * D.penPx, t: 0, life: 3, ph: Math.random() * 6 });
   }
-  function stepDeep(T, dt) {   // <3> 물속: 떠오르는 힘 + 물 저항, 링 방향으로 헤엄
-    if (T.darkIn && T.art) { T.darkA = Math.max(0, (T.darkA || 0) - dt / T.cfg.darkIn); if (T.darkA === 0) T.darkIn = false; }   // 어둠에서 서서히 밝아짐
-    const D = T.cfg, P0 = P.penguin; if (!T.art) { T.art = storyArt('deep'); if (T.art) { T.waitDeep = false; stCam(T, T.x, T.y, true); } return; }
-    const [mx, my] = readMove2D(), F = pxw(T, P0.moveForce.water) * D.force, MX = pxw(T, P0.maxSpeed.water) * D.maxMul;
-    T.vx += mx * F * dt; T.vy += my * F * dt - pxw(T, D.buoy) * dt;
-    const dr = Math.exp(-P.friction.water * D.drag * dt); T.vx *= dr; T.vy *= dr; const sp = Math.hypot(T.vx, T.vy); if (sp > MX) { T.vx *= MX / sp; T.vy *= MX / sp; }
-    T.x = clamp(T.x + T.vx * dt, D.pad, T.art.w - D.pad); T.y = clamp(T.y + T.vy * dt, 0, T.art.h - D.pad);
-    if (Math.abs(mx) > 0.05 || Math.abs(my) > 0.05) S.p.inputAt = S.time; if (Math.abs(T.vx) > 2) stFace(T, T.vx);
-    const ang = clamp(Math.atan2(-T.vy, Math.abs(T.vx) + 1e-3), -1.3, 1.3); T.rot += ((T.dir < 0 ? ang : -ang) - T.rot) * ease(6, dt); S.bur.pose = 6;
-    if (Math.random() < dt * D.bubbles * (0.5 + sp / MX)) T.bubbles.push({ x: T.x - T.dir * D.penPx * 0.3, y: T.y - D.penPx * 0.4, v: D.penPx * lerp(0.9, 2, Math.random()), r: lerp(0.02, 0.07, Math.random()) * D.penPx, t: 0, life: 3, ph: Math.random() * 6 });
-    stFx(T, dt, null); stCam(T, T.x, T.y - D.penPx * 0.4, false, dt);
-    if (T.y < D.exitY) storyGo(() => stEnterIsland(T));
+  function stEnterRise(T) {   // <3> 물속 → <4> 섬: 섬 그림 아래쪽(깊은 남색)에서 위로만 헤엄쳐 수면으로
+    storyFree('cave'); storyScene(T, 'island'); const I = T.cfg, R = I.rise; T.x = R.x; T.y = R.y; T.vx = 0; T.vy = 0; T.phase = 'rise'; T.dir = -1; stFace(T, -1); S.bur.pose = 6; T.rot = 0;
+    T.s = 0; T.v = 0; stPathLen(I.path); if (!T.art) T.waitIsland = true; else stCam(T, T.x, T.y, true);
   }
   function stEnterIsland(T) {
     storyFree('deep'); storyScene(T, 'island'); const I = T.cfg; T.x = I.emerge; T.y = I.water; T.vx = -pxw(T, 0.8); T.phase = 'swim'; stFace(T, -1); S.bur.pose = 6; T.rot = 0;
@@ -5547,7 +5258,17 @@
   }
   function stepIsland(T, dt, jump) {
     const I = T.cfg, p = S.p, P0 = P.penguin, wy = I.water;
-    if (!T.art) { T.art = storyArt('island'); if (T.art) { T.waitIsland = false; stCam(T, T.x, T.y - (I.camLift ? I.camLift[0] : 0), true); stSplash(T, T.x, wy, 20, 1.2); } return; }
+    if (!T.art) { T.art = storyArt('island'); if (T.art) { T.waitIsland = false; stCam(T, T.x, T.phase === 'rise' ? T.y : T.y - (I.camLift ? I.camLift[0] : 0), true); if (T.phase !== 'rise') stSplash(T, T.x, wy, 20, 1.2); } return; }
+    if (T.darkIn) { T.darkA = Math.max(0, (T.darkA || 0) - dt / I.rise.darkIn); if (T.darkA === 0) T.darkIn = false; }   // 어둠에서 서서히 밝아짐
+    if (T.phase === 'rise') {   // 위아래로만: 떠오르는 힘 + 물 저항 + 위아래 입력
+      const R = I.rise, P0 = P.penguin, my = readMove2D()[1], F = pxw(T, P0.moveForce.water) * R.force, MX = pxw(T, P0.maxSpeed.water) * R.maxMul;
+      T.vy += (my * F - pxw(T, R.buoy)) * dt; T.vy *= Math.exp(-P.friction.water * R.drag * dt); T.vy = clamp(T.vy, -MX, MX); T.y = Math.min(T.art.h - I.penPx * 0.5, T.y + T.vy * dt); T.vx = 0;
+      if (Math.abs(my) > 0.05) S.p.inputAt = S.time; T.rot += ((T.vy < -5 ? (T.dir < 0 ? 1.1 : -1.1) : 0) - T.rot) * ease(5, dt);   /* 올라갈 땐 머리를 위로 */ S.bur.pose = 6;
+      if (Math.random() < dt * R.bubbles) T.bubbles.push({ x: T.x + (Math.random() - 0.5) * I.penPx * 0.3, y: T.y - I.penPx * 0.5, v: I.penPx * lerp(0.9, 1.8, Math.random()), r: lerp(0.012, 0.035, Math.random()) * I.penPx, t: 0, life: 2.5, ph: Math.random() * 6 });
+      stFx(T, dt, wy); stCam(T, T.x, T.y - I.penPx * 0.4, false, dt);
+      if (T.y <= wy + I.penPx * 0.16) { T.phase = 'swim'; T.rot = 0; T.vx = -pxw(T, 0.6); stPlunge(T, T.x, wy, 1.2); log('islandSurface'); }   // 수면으로 퐁
+      return;
+    }
     if (T.phase === 'swim') {
       stSwim(T, dt, I.shore, I.swimMax, wy);
       if (T.x <= I.shore + 0.5) { T.phase = 'walk'; T.s = 0; T.v = -0; S.bur.pose = null; p.landAt = S.time; log('islandLand');
@@ -5591,6 +5312,16 @@
     for (const t of A.tiles) { const a0 = Math.max(sx0, t.x0), a1 = Math.min(sx1, t.x1), b0 = Math.max(sy0, t.y0), b1 = Math.min(sy1, t.y1); if (a1 <= a0 || b1 <= b0) continue;
       ctx.drawImage(t.img, a0 * A.k - t.px, b0 * A.k - t.py, (a1 - a0) * A.k, (b1 - b0) * A.k, (a0 - sx0) * sc, (b0 - sy0) * sc, (a1 - a0) * sc, (b1 - b0) * sc); }
   }
+  function stDrawGlints(T) {   // 수면 효과 (사용자 표시 선): 선을 따라 은은한 빛이 천천히 흐르며 반짝 (바다 수면처럼)
+    const G = T.cfg.surf; if (!G) return; const col = STY.water.line.join(','), tt = S.time, sc = T.sc;
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.lineCap = 'round';
+    for (const L of G.lines) { for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(len / G.step));
+        for (let k = 0; k < n; k++) { const u = (k + 0.5) / n, x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u), ph = x * 0.031 + y * 0.017, f = 0.5 + 0.5 * Math.sin(tt * G.speed + ph * 6.3), al = G.alpha * Math.pow(f, 3);
+          if (al < 0.01) continue; const sx = stX(T, x), sy = stY(T, y), hw = G.len * sc * (0.5 + 0.5 * f), dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len;
+          const gr = ctx.createLinearGradient(sx - dx * hw, sy - dy * hw, sx + dx * hw, sy + dy * hw); gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(0.5, `rgba(${col},${al})`); gr.addColorStop(1, `rgba(${col},0)`);
+          ctx.strokeStyle = gr; ctx.lineWidth = Math.max(1, G.width * sc); ctx.beginPath(); ctx.moveTo(sx - dx * hw, sy - dy * hw); ctx.lineTo(sx + dx * hw, sy + dy * hw); ctx.stroke(); } } }
+    ctx.restore();
+  }
   function stDrawWater(T, wy, under) {   // 수면: 반짝이는 가는 물결 줄 + 파문 (under = 수면 아래 그리기 전)
     const WT = STY.water, sc = T.sc, ys = stY(T, wy), col = WT.line.join(','), tt = S.time;
     if (ys < -20 || ys > H + 20) return;
@@ -5613,9 +5344,12 @@
     const ox = px - cw / 2, oy = py - u * 0.45 - cw / 2;
     if (T.glow > 0.01) { const r = u * (1.1 + 0.4 * T.glow), gr = ctx.createRadialGradient(px, py - u * 0.5, 0, px, py - u * 0.5, r); gr.addColorStop(0, `rgba(255,230,240,${0.5 * T.glow})`); gr.addColorStop(1, 'rgba(255,230,240,0)'); ctx.fillStyle = gr; ctx.fillRect(px - r, py - u * 0.5 - r, r * 2, r * 2); }
     if (waterY == null) { ctx.globalAlpha = alpha ?? 1; ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.globalAlpha = 1; return; }
-    const ys = stY(T, waterY);
-    ctx.save(); ctx.beginPath(); ctx.rect(-10, -10, W + 20, ys + 10); ctx.clip(); ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.restore();
-    ctx.save(); ctx.beginPath(); ctx.rect(-10, ys, W + 20, H); ctx.clip(); ctx.globalAlpha = 0.42; ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.restore(); ctx.globalAlpha = 1;
+    const ys = stY(T, waterY), rw = u * 0.62, bl = u * 0.13;   // 둥근 수면선: 몸 둘레로 앞쪽이 아래로 둥글게 (바다처럼)
+    const arc = (g, below) => { g.beginPath(); g.moveTo(-10, ys); g.lineTo(px - rw, ys); g.ellipse(px, ys, rw, bl, 0, Math.PI, 0, true); g.lineTo(W + 10, ys); if (below) { g.lineTo(W + 10, H + 10); g.lineTo(-10, H + 10); } else { g.lineTo(W + 10, -10); g.lineTo(-10, -10); } g.closePath(); };
+    ctx.save(); arc(ctx, false); ctx.clip(); ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.restore();
+    ctx.save(); arc(ctx, true); ctx.clip(); ctx.globalAlpha = 0.42; ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.restore(); ctx.globalAlpha = 1;
+    { const br = 0.5 + 0.5 * Math.sin(S.time * 2.2), col = STY.water.line.join(',');   // 몸 둘레 물 고리 (숨쉬듯)
+      ctx.strokeStyle = `rgba(${col},${0.32 + 0.15 * br})`; ctx.lineWidth = Math.max(0.8, u * 0.018); ctx.beginPath(); ctx.ellipse(px, ys, rw * (1 + 0.05 * br), bl, 0, 0, Math.PI * 2); ctx.stroke(); }
     { const RA = STY.water.reflect ?? 0.22, rh = u * 0.9, g2 = ctx.createLinearGradient(0, ys, 0, ys + rh);   // 수면에 비친 모습 (바다처럼): 물 위 몸을 뒤집어 아래로 옅게
       ctx.save(); ctx.beginPath(); ctx.rect(-10, ys + 1, W + 20, rh); ctx.clip(); ctx.translate(0, 2 * ys); ctx.scale(1, -1); ctx.globalAlpha = RA; ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.restore();
       g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 1; }
@@ -5626,7 +5360,7 @@
       if (hgt > 0.5) { ctx.fillStyle = `rgba(${c},${SDs.alpha * 2 * (1 - u)})`; ctx.strokeStyle = `rgba(${c},${SDs.rimAlpha * 2 * (1 - u)})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x - rx, y);
         for (let i = 0; i <= 12; i++) { const a = i / 12, xx = x - rx + a * rx * 2, j = Math.sin(a * 37 + Sh.x) * 0.25 + 0.75; ctx.lineTo(xx, y - hgt * j * Math.sin(Math.PI * a) ** 0.4); } ctx.lineTo(x + rx, y); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
     ctx.fillStyle = `rgba(${C.SPLASH_DROPS.color.join(',')},${C.SPLASH_DROPS.alpha})`; for (const d of T.drops) { ctx.beginPath(); ctx.arc(stX(T, d.x), stY(T, d.y), Math.max(0.8, d.r * sc), 0, Math.PI * 2); ctx.fill(); }
-    ctx.lineWidth = 1; for (const b of T.bubbles) { const a = 0.6 * (1 - b.t / b.life); ctx.strokeStyle = `rgba(220,245,255,${a})`; ctx.fillStyle = `rgba(220,245,255,${a * 0.25})`; ctx.beginPath(); ctx.arc(stX(T, b.x), stY(T, b.y), Math.max(1, b.r * sc), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    ctx.lineWidth = 1; for (const b of T.bubbles) { const a = 0.6 * (1 - b.t / b.life), bx = stX(T, b.x), by = stY(T, b.y), rr = Math.max(1, b.r * sc * 0.6) * 3.2; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.35; ctx.drawImage(bubbleGlow(), bx - rr, by - rr, rr * 2, rr * 2); ctx.restore(); ctx.globalAlpha = 1; /* 살짝 빛남 */ ctx.strokeStyle = `rgba(220,245,255,${a})`; ctx.fillStyle = `rgba(220,245,255,${a * 0.25})`; ctx.beginPath(); ctx.arc(bx, by, Math.max(0.8, b.r * sc * 0.6), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }   // 거품 작게
     for (const q of T.sparks) { const a = 1 - q.t / q.life; ctx.fillStyle = `rgba(255,235,245,${a})`; ctx.beginPath(); ctx.arc(stX(T, q.x), stY(T, q.y), Math.max(1, 0.035 * T.cfg.penPx * sc), 0, Math.PI * 2); ctx.fill(); }
   }
   function drawStory() {
@@ -5642,9 +5376,14 @@
       stDrawSnap(T); return;
     }
     stDrawBg(T);
+    if (T.scene === 'island' && T.cfg.rise && T.cfg.rise.rays) { const ys = stY(T, T.cfg.water), A = T.cfg.rise.rays; if (ys < H) { const spr = raySpr(); ctx.save(); ctx.globalCompositeOperation = 'screen';   // 물속 빛살: 부드러운 그라데이션
+        for (let i = 0; i < A.count; i++) { const ph = i * 2.39, x = ((i + 0.5) / A.count + Math.sin(S.time * 0.07 + ph) * 0.04) * W, wd = W * A.width * (0.7 + 0.3 * Math.sin(ph * 3)), al = A.alpha * (0.6 + 0.4 * Math.sin(S.time * 0.35 + ph)), hh = Math.max(0, H - ys) * 1.05;
+          ctx.globalAlpha = al; ctx.save(); ctx.translate(x, Math.max(ys, 0)); ctx.transform(1, 0, A.lean, 1, 0, 0); ctx.drawImage(spr, -wd / 2, 0, wd, hh); ctx.restore(); }
+        ctx.restore(); ctx.globalAlpha = 1; } }
     if (T.scene === 'deep' && T.cfg.darkFrom) { const D = T.cfg, k = clamp((T.y - D.exitY) / (D.start[1] - D.exitY), 0, 1), c = STY.darkColor; ctx.fillStyle = `rgba(${c.join(',')},${(D.darkFrom * Math.pow(k, 0.8)).toFixed(3)})`; ctx.fillRect(0, 0, W, H); }   // 깊은 남색 → 수면 쪽 밝은 물색으로 이어짐
     const wy = T.scene === 'cave' ? T.cfg.water : T.scene === 'island' ? T.cfg.water : null;
     if (T.scene === 'deep') { const ys = stY(T, 0); for (let i = 0; i < 4; i++) { const x = ((i * 0.31 + S.time * 0.01) % 1) * W, g = ctx.createLinearGradient(x, ys, x + W * 0.12, H); g.addColorStop(0, 'rgba(200,240,255,0.10)'); g.addColorStop(1, 'rgba(200,240,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, ys); ctx.lineTo(x + W * 0.06, ys); ctx.lineTo(x + W * 0.2, H); ctx.lineTo(x + W * 0.1, H); ctx.closePath(); ctx.fill(); } }   // 위에서 내려오는 빛살
+    stDrawGlints(T);
     if (wy != null) stDrawWater(T, wy);
     { const ps = T.scene === 'island' ? peachSpr() : null, PA = window.STORY_ART && window.STORY_ART.peach;   // 복숭아 (사용자 그림): 매달린 채 → 떨어짐 → 먹으면 작아짐
       if (ps && !T.peachDone && (!T.peach || T.peach.s > 0.02)) { const P1 = T.peach, cx = P1 ? P1.x : PA.ox + PA.w / 2, cy = P1 ? P1.y : PA.oy + PA.h / 2, s2 = (P1 ? P1.s * (P1.sz || 1) : 1) * T.sc;
@@ -5653,164 +5392,31 @@
           ctx.strokeStyle = `rgba(255,245,235,${0.6 * (1 - b)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, PA.w * s2 * (0.7 + 0.9 * b), 0, Math.PI * 2); ctx.stroke(); }
         ctx.save(); ctx.translate(stX(T, cx), stY(T, cy)); ctx.rotate(P1 ? P1.rot || 0 : 0); ctx.drawImage(ps, -PA.w / 2 * s2, -PA.h / 2 * s2, PA.w * s2, PA.h * s2); ctx.restore(); } }
     const inWater = (T.scene === 'cave' || T.scene === 'island') && (T.phase === 'swim' || T.phase === 'drop');
-    stDrawPen(T, inWater ? wy : null, (T.phase === 'under' || T.phase === 'dive' || T.phase === 'hole' ? 0.75 : 1) * (T.penA ?? 1));   // 동굴 물속은 살짝 옅게
+    stDrawPen(T, inWater ? wy : null, (T.phase === 'under' || T.phase === 'dive' || T.phase === 'hole' || T.phase === 'rise' ? 0.8 : 1) * (T.penA ?? 1));   // 동굴 물속은 살짝 옅게
     stDrawFx(T);
     if (T.credit > 0) {   // 크레딧 (임시 문구)
       ctx.fillStyle = `rgba(20,14,30,${0.35 * T.credit})`; ctx.fillRect(0, 0, W, H); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const L = STY.credits, lh = Math.min(42, H / (L.length + 4)); L.forEach((s, i) => { ctx.font = `${i === 0 ? 30 : 18}px 'Gowun Batang', 'Nanum Myeongjo', serif`; ctx.fillStyle = `rgba(255,255,255,${0.92 * T.credit})`; ctx.fillText(s, W / 2, H / 2 + (i - (L.length - 1) / 2) * lh); });
     }
+    if (T.scene === 'cave' && STY.cave.hint && T.phase !== 'hole') { const HT = STY.cave.hint, k = clamp((T.t - HT.after) / 0.8, 0, 1) * (T.dived ? clamp(1 - (T.t - T.dived) / 0.8, 0, 1) : 1);   // 자막: 발바닥 버튼 그림 + 문구
+      if (k > 0.01) { ctx.save(); ctx.globalAlpha = k; ctx.font = `${HT.size}px 'Gowun Batang', 'Nanum Myeongjo', serif`; ctx.textBaseline = 'middle'; const tw = ctx.measureText(HT.text).width, ps = HT.size * 0.9, gap = 8, x0 = W / 2 - (tw + ps * 1.6 + gap) / 2, y0 = H * HT.y;
+        ctx.fillStyle = 'rgba(4,10,30,0.35)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0 - 16, y0 - HT.size, tw + ps * 1.6 + gap + 32, HT.size * 2, HT.size); else ctx.rect(x0 - 16, y0 - HT.size, tw + ps * 1.6 + gap + 32, HT.size * 2); ctx.fill();
+        ctx.restore(); drawPaw(x0 + ps * 0.8, y0, ps * 0.9, 0, k); ctx.save(); ctx.globalAlpha = k; ctx.font = `${HT.size}px 'Gowun Batang', 'Nanum Myeongjo', serif`; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(235,242,255,0.95)'; ctx.fillText(HT.text, x0 + ps * 1.6 + gap, y0); ctx.restore(); } }
     stDrawDark(T); stDrawSnap(T);
+  }
+  let bubbleCv = null; const bubbleGlow = () => { if (bubbleCv) return bubbleCv; const n = 32, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(200,240,255,1)'); r.addColorStop(0.4, 'rgba(160,220,255,0.35)'); r.addColorStop(1, 'rgba(160,220,255,0)'); g.fillStyle = r; g.fillRect(0, 0, n, n); bubbleCv = c; return c; };
+  let rayCv = null;
+  function raySpr() {   // 빛살 한 줄: 가로는 가운데 밝고 양옆으로 부드럽게, 세로는 수면에서 아래로 옅어짐 (한 번만 그림)
+    if (rayCv) return rayCv; const w = 64, h = 256, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), id = g.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = (x + 0.5) / w * 2 - 1, v = y / (h - 1), a = Math.exp(-u * u * 4.5) * Math.pow(1 - v, 1.6) * smooth(0, 0.06, v), i = (y * w + x) * 4; id.data[i] = 215; id.data[i + 1] = 240; id.data[i + 2] = 255; id.data[i + 3] = Math.round(255 * a); }
+    g.putImageData(id, 0, 0); rayCv = c; return c;
   }
   function stDrawDark(T) { if (T.darkA > 0.001) { const c = STY.darkColor || [2, 18, 52]; ctx.fillStyle = `rgba(${c.join(',')},${T.darkA})`; ctx.fillRect(0, 0, W, H); } }   // 구멍 지날 때 어둠
   function stDrawSnap(T) { if (T.snapA > 0.001 && stSnapCv.width > 1) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = T.snapA * T.snapA * (3 - 2 * T.snapA); ctx.drawImage(stSnapCv, 0, 0); ctx.restore(); ctx.globalAlpha = 1; } }   // 앞 장면이 서서히 사라짐
-  function startUnder() {
-    if (STY && STY.enabled && window.STORY_ART) { zoomCv.width = zoomCv.height = 1; startStory(); return; }   // 새 이야기 장면으로
-    zoomCv.width = zoomCv.height = 1;   // 굴 확대에 쓴 화면 크기 캔버스 놓아줌
-    const B = S.bur, p = S.p, V = BUR.cave;
-    B.under = true; B.phase = 'slide'; B.t = 0; B.hidePen = false; B.fade = 1;
-    B.us = V.startS; B.uv = V.startSpeed; B.uy = caveFloor(B.us); B.cs = B.us + V.lead; B.cy = B.uy; B.drops = []; B.rips = []; B.petal = null; B.pose = null; B.uvx = 0;
-    if (!B.u) B.u = penScale(4);
-    Object.assign(p, { mode: 'island', air: false, sliding: true, belly: false, depth: null, wclass: null, waterDepth: 0, sink: 0, vx: -B.uv, vy: 0, vz: 0, sit: false, tobKick: 0 });
-    p.face = Math.PI - cam.yaw; p.artPose = 7; buildCaveDeco(); log('burrowUnder');
-  }
-  function caveSplash(s, y, sp) {   // 찰박: 작은 물방울 + 둥근 파문
-    const B = S.bur;
-    for (let i = 0; i < 16; i++) B.drops.push({ s: s + lerp(-0.3, 0.35, Math.random()), y, vs: lerp(-0.6, 1.4, Math.random()) * Math.min(1.4, sp / 3), vy: lerp(0.8, 2.6, Math.random()) * Math.min(1.3, sp / 3), t: 0, r: lerp(0.008, 0.02, Math.random()) });
-    B.rips.push({ s, t: 0, life: 1.6, r: 1.1 }, { s: s + 0.2, t: -0.15, life: 1.4, r: 0.7 });
-  }
-  function stepUnder(dt) {
-    if (S.story) { stepStory(dt); return; }
-    const B = S.bur, p = S.p, V = BUR.cave; B.t += dt; B.fade = Math.max(0, B.fade - dt / V.fadeIn);
-    S.jumpReq = false; S.jumpAt = 0; S.tapPulse = Math.max(0, S.tapPulse - dt * 5); p.tobKick = Math.max(0, (p.tobKick || 0) - dt / 0.25);
-    const wS = caveWaterS(), wy = caveWater();
-    for (const d of B.drops) { d.t += dt; d.vy -= 9 * dt; d.s += d.vs * dt; d.y += d.vy * dt; }
-    B.drops = B.drops.filter((d) => d.y > wy - 0.02 || d.vy > 0);
-    for (const r of B.rips) r.t += dt; B.rips = B.rips.filter((r) => r.t < r.life);
-    let followRate = V.follow;
-    if (B.phase === 'slide') {   // 배를 깔고 주우욱: 기울기만큼 빨라지고, 휘는 곳에서 천천히
-      const sl = caveSlope(B.us), th = Math.atan(sl);
-      B.uv = clamp(B.uv + (V.g * Math.sin(th) - V.fric) * dt, 0.6, V.maxSpeed);
-      B.us += B.uv * Math.cos(th) * dt; B.uy = caveFloor(B.us);
-      if (B.us >= wS) { B.phase = 'glide'; B.t = 0; caveSplash(B.us + 0.2, wy, B.uv); buzz(15); log('burrowSplash'); }
-    } else if (B.phase === 'glide') {   // 물 위로 미끄러지다 멈춤
-      B.uv *= Math.exp(-V.waterDrag * dt); B.us += B.uv * dt; B.uy = Math.max(caveFloor(B.us), wy - V.floatSink);
-      followRate = V.settle;
-      if (B.uv < 0.06) { B.phase = 'rest'; B.t = 0; p.sliding = false; B.pose = 7; }
-    } else if (B.phase === 'rest' || B.phase === 'petal') {
-      followRate = V.settle; B.uy = Math.max(caveFloor(B.us), wy - V.floatSink);
-      if (B.phase === 'rest' && B.t > V.quiet) B.pose = V.headUp;   // 고개를 듦
-      if (B.phase === 'rest' && B.t > V.quiet + V.petalAfter) { B.phase = 'petal'; B.t = 0; B.petal = { s: B.us + V.petal.from, rot: 0.4, t: 0 }; log('burrowPetal'); }
-    } else if (B.phase === 'free') {   // 조작 돌려줌: 얕은 물에서 좌우로
-      const [mx] = readMove(), tv = -mx * V.walkSpeed;
-      B.uvx += (tv - B.uvx) * ease(6, dt);
-      if (B.us < wS + 0.05) { B.uvx += V.slopeSlide * (0.5 + 0.5 * smooth(0, 0.5, wS - B.us)) * dt; if (Math.abs(mx) < 0.05) B.uvx = Math.max(B.uvx, 0.5); }   // 물가 비탈: 올라서면 물 쪽으로 주르륵 미끄러짐
-      B.us = clamp(B.us + B.uvx * dt, V.minS, V.maxS);
-      if (Math.abs(mx) > 0.05) { p.inputAt = S.time; B.pose = null; p.face = (mx < 0 ? Math.PI : 0) - cam.yaw; }
-      const stand = B.pose == null; B.uy = stand ? caveFloor(B.us) : Math.max(caveFloor(B.us), wy - V.floatSink);
-      p.vx = -B.uvx; p.vy = 0;
-      if (Math.abs(B.uvx) > 0.2 && Math.random() < dt * 3) B.rips.push({ s: B.us, t: 0, life: 1.1, r: 0.45 });
-      followRate = V.settle;
-    }
-    if (B.phase === 'slide' || B.phase === 'glide') p.vx = -B.uv;
-    else if (B.phase !== 'free') p.vx = 0;
-    if (B.petal) {   // 물살을 타고 천천히 → 부리 앞을 스쳐 지나감
-      const P = B.petal, stopS = caveWaterS() + V.petal.stopAt; P.t += dt; P.s = Math.max(stopS, P.s - V.petal.speed * dt * (1 + 0.15 * Math.sin(P.t * 1.3)) * smooth(stopS - 0.05, stopS + 1.2, P.s) - 0.02 * dt);   // 물 끝 가까이에서 천천히 멈춤 P.rot = 0.12 * Math.sin(P.t * 0.7);   // 물 위에 누운 채 살짝만 흔들림
-      if (B.phase === 'petal' && (P.s < B.us - 0.25 || P.s <= stopS + 0.01)) { B.phase = 'free'; B.t = 0; log('burrowFree'); }
-    }
-    // 카메라: 미끄럼 중엔 앞(아래)을 조금 더 보여 주며 바짝, 착지 뒤 부드럽게 멈춤
-    const lead = B.phase === 'slide' ? V.lead : 0;
-    B.cs += (B.us + lead - B.cs) * ease(followRate, dt); B.cy += (B.uy - B.cy) * ease(followRate, dt);
-  }
-  const cavePenCv = document.createElement('canvas'), cavePenG = cavePenCv.getContext('2d'), caveRefCv = document.createElement('canvas'), caveRefG = caveRefCv.getContext('2d');
-  function drawUnder() {
-    if (S.story) { drawStory(); return; }
-    const B = S.bur, V = BUR.cave, k = B.u / penH(), ax = W * V.screenX, ay = H * V.screenY;
-    const X = (s) => ax - (s - B.cs) * k, Y = (y) => ay - (y - B.cy) * k;
-    const s0 = B.cs - (W - ax) / k - 1, s1 = B.cs + ax / k + 1;   // 화면에 보이는 s 범위 (오른쪽 = 작은 s)
-    const rgb = (c, a = 1) => `rgba(${c.join(',')},${a})`;
-    ctx.fillStyle = rgb(V.soil); ctx.fillRect(0, 0, W, H);
-    for (const q of B.deco.blobs) { if (q.s < s0 - 1 || q.s > s1 + 1) continue; ctx.fillStyle = q.lit ? rgb(V.soilLight, 0.35) : 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(X(q.s), Y(q.y), q.rx * k, q.ry * k, 0, 0, Math.PI * 2); ctx.fill(); }
-    // 굴 · 동굴 안 공간 (흙을 파낸 어둠)
-    const fl = [], ce = [];
-    for (let s = s0; s <= s1 + 0.15; s += 0.15) { fl.push([X(s), Y(caveFloor(s))]); ce.push([X(s), Y(caveCeil(s))]); }
-    ctx.fillStyle = rgb(V.air); ctx.beginPath(); fl.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); for (let i = ce.length - 1; i >= 0; i--) ctx.lineTo(ce[i][0], ce[i][1]); ctx.closePath(); ctx.fill();
-    // 입구 쪽 희미한 바깥 빛 (굴 위쪽 끝)
-    if (s0 < 1.5) { const q = [X(-0.3), Y(0.6)], r = 1.6 * k, g = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], r); g.addColorStop(0, 'rgba(70,80,96,0.35)'); g.addColorStop(1, 'rgba(70,80,96,0)'); ctx.fillStyle = g; ctx.fillRect(q[0] - r, q[1] - r, r * 2, r * 2); }
-    // 굴 가장자리 흙 테두리 (윤곽이 읽히게)
-    ctx.lineWidth = Math.max(1, 0.035 * k); ctx.strokeStyle = rgb(V.rim, 0.5);
-    for (const L of [fl, ce]) { ctx.beginPath(); L.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
-    // 잔뿌리: 천장에 매달리고 바닥에서 삐죽
-    ctx.lineCap = 'round'; ctx.strokeStyle = rgb(V.rim, 0.75);
-    for (const q of B.deco.roots) {
-      if (q.s < s0 - 1 || q.s > s1 + 1) continue;
-      const y0 = q.top ? caveCeil(q.s) : caveFloor(q.s), dir = q.top ? -1 : 1, sw = Math.sin(S.time * 0.8 + q.ph) * 0.03;
-      ctx.lineWidth = Math.max(0.8, q.w * k); ctx.beginPath(); ctx.moveTo(X(q.s), Y(y0)); ctx.quadraticCurveTo(X(q.s + q.bend * 0.5 + sw), Y(y0 + dir * q.len * 0.5), X(q.s + q.bend + sw * 2), Y(y0 + dir * q.len)); ctx.stroke();
-    }
-    // 물: 수면 아래 어둠 (뒤쪽)
-    const wy = caveWater(), wS = caveWaterS(), xw = X(wS - 0.6);
-    const wpoly = () => { ctx.beginPath(); ctx.moveTo(Math.min(xw, W + 10), Y(wy)); ctx.lineTo(-10, Y(wy)); for (let s = s1; s >= Math.max(s0, wS - 0.6); s -= 0.2) ctx.lineTo(X(s), Y(Math.min(caveFloor(s), wy))); ctx.closePath(); };
-    if (xw > -10) { ctx.fillStyle = rgb(V.water, 0.85); wpoly(); ctx.fill(); }
-    // 꽃잎 수면 반사 (꽃잎 바로 아래만 연분홍)
-    const PT = B.petal, PV = V.petal;
-    const petalPos = () => [X(PT.s), Y(wy) - PV.size * k * (0.35 + 0.08 * Math.sin(PT.t * 2))];
-    if (PT) { const [px] = petalPos(), r = ctx.createRadialGradient(px, Y(wy) + PV.size * k * 0.5, 0, px, Y(wy) + PV.size * k * 0.5, PV.size * k * 1.6);
-      r.addColorStop(0, rgb(PV.glow, PV.reflect)); r.addColorStop(1, rgb(PV.glow, 0)); ctx.save(); ctx.translate(0, 0); ctx.fillStyle = r; ctx.beginPath(); ctx.ellipse(px, Y(wy) + PV.size * k * 0.5, PV.size * k * 1.6, PV.size * k * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
-    // 펭귄: 한 번 그려 두고 → 물 위 몸 · 잠긴 몸(옅고 푸르게) · 수면에 비친 모습 (바다와 같은 원리, 파도 없음)
-    { const p = S.p, v = penguinView(), px = X(B.us), py = Y(B.uy), rot = B.phase === 'slide' ? -Math.atan(caveSlope(B.us)) : 0, u = B.u, Ys = Y(wy);
-      const inWater = B.us > wS - 0.6 && py > Ys - u * 1.4;
-      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(px, Y(caveFloor(B.us)) + 1, u * 0.35, u * 0.05, rot, 0, Math.PI * 2); ctx.fill();
-      const cw = Math.ceil(u * 3), chh = Math.ceil(u * 2.4), ox = px - u * 1.5, oy = py - u * 1.8, pw = Math.ceil(cw * DPR), ph = Math.ceil(chh * DPR);
-      fitCv(cavePenCv, pw, ph); const G = cavePenG; G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, pw, ph);
-      G.setTransform(DPR, 0, 0, DPR, u * 1.5 * DPR, u * 1.8 * DPR); G.rotate(rot); drawPenguinFigure(G, u, v, 'above', null); G.setTransform(1, 0, 0, 1, 0, 0);
-      const blit = (alpha) => { ctx.globalAlpha = alpha; ctx.drawImage(cavePenCv, 0, 0, pw, ph, ox, oy, cw, chh); ctx.globalAlpha = 1; };
-      if (!inWater) blit(1);
-      else {
-        const RF = V.reflect, SM = V.submerged, ysC = (Ys - oy) * DPR, fadeC = u * RF.fade * DPR;
-        // 수면에 비친 모습: 물 위 몸을 수면선에서 뒤집어, 수면에서 멀어질수록 옅게
-        fitCv(caveRefCv, pw, ph); const R = caveRefG; R.setTransform(1, 0, 0, 1, 0, 0); R.globalCompositeOperation = 'source-over'; R.clearRect(0, 0, pw, ph); R.drawImage(cavePenCv, 0, 0);
-        R.globalCompositeOperation = 'destination-in'; const fg = R.createLinearGradient(0, ysC, 0, ysC - fadeC); fg.addColorStop(0, 'rgba(0,0,0,1)'); fg.addColorStop(1, 'rgba(0,0,0,0)'); R.fillStyle = fg; R.fillRect(0, 0, pw, ph);
-        ctx.save(); ctx.beginPath(); ctx.rect(-10, Ys, W + 20, H); ctx.clip(); ctx.translate(0, 2 * Ys); ctx.scale(1, -1); ctx.globalAlpha = RF.alpha; ctx.drawImage(caveRefCv, 0, 0, pw, ph, ox, oy, cw, chh); ctx.restore(); ctx.globalAlpha = 1;
-        // 잠긴 몸: 수면 아래는 옅고 푸른 회색
-        ctx.save(); ctx.beginPath(); ctx.rect(-10, Ys, W + 20, H); ctx.clip(); blit(SM.alpha);
-        ctx.globalCompositeOperation = 'source-atop'; ctx.restore();
-        ctx.save(); ctx.beginPath(); ctx.rect(-10, Ys, W + 20, H); ctx.clip(); ctx.globalAlpha = SM.alpha * SM.tintAmount; ctx.globalCompositeOperation = 'multiply';
-        R.globalCompositeOperation = 'source-over'; R.clearRect(0, 0, pw, ph); R.drawImage(cavePenCv, 0, 0); R.globalCompositeOperation = 'source-in'; R.fillStyle = rgb(SM.tint); R.fillRect(0, 0, pw, ph);
-        ctx.drawImage(caveRefCv, 0, 0, pw, ph, ox, oy, cw, chh); ctx.restore(); ctx.globalAlpha = 1;
-        // 물 위 몸
-        ctx.save(); ctx.beginPath(); ctx.rect(-10, -10, W + 20, Ys + 10); ctx.clip(); blit(1); ctx.restore();
-        // 몸 둘레 수면 고리 (뒤쪽 반 · 앞쪽 반 없이 납작한 타원 하나, 천천히 숨쉬듯)
-        const RG = V.ring, k2 = 0.5 + 0.5 * Math.sin(S.time * RG.hz * Math.PI * 2), rr = u * (0.5 + 0.06 * k2);
-        ctx.strokeStyle = rgb(V.waterLine, RG.alpha * (0.6 + 0.4 * k2)); ctx.lineWidth = Math.max(0.8, u * 0.012); ctx.beginPath(); ctx.ellipse(px, Ys, rr, rr * 0.12, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-    }
-    // 물: 수면선 + 파문 (파도 없음)
-    if (xw > -10) {
-      ctx.fillStyle = rgb(V.water, 0.18); wpoly(); ctx.fill();
-      ctx.strokeStyle = rgb(V.waterLine, 0.22); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(Math.min(xw, W + 10), Y(wy)); ctx.lineTo(-10, Y(wy)); ctx.stroke();
-      for (const r of B.rips) { if (r.t < 0) continue; const u2 = r.t / r.life, rr = r.r * (1 - Math.pow(1 - u2, 2.5)) * k;
-        ctx.globalAlpha = 0.5 * (1 - u2); ctx.strokeStyle = rgb(V.waterLine, 1); ctx.lineWidth = Math.max(0.7, 0.012 * k); ctx.beginPath(); ctx.ellipse(X(r.s), Y(wy), rr, rr * 0.16, 0, 0, Math.PI * 2); ctx.stroke(); }
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = rgb(V.waterLine, 0.85);
-    for (const d of B.drops) { ctx.beginPath(); ctx.arc(X(d.s), Y(d.y), Math.max(0.8, d.r * k), 0, Math.PI * 2); ctx.fill(); }
-    // 꽃잎: 둥근 분홍 한 장 (끝이 살짝 패임) + 은은한 빛
-    if (PT) { const [px, py] = petalPos(), L = PV.size * k;
-      ctx.save(); ctx.translate(px, py); ctx.rotate(PT.rot);
-      ctx.globalCompositeOperation = 'lighter'; const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, L * 2.2); gl.addColorStop(0, rgb(PV.glow, 0.18)); gl.addColorStop(1, rgb(PV.glow, 0)); ctx.fillStyle = gl; ctx.fillRect(-L * 2.2, -L * 2.2, L * 4.4, L * 4.4);
-      ctx.globalCompositeOperation = 'source-over'; const pg = ctx.createLinearGradient(-L, 0, L, 0); pg.addColorStop(0, rgb(PV.color)); pg.addColorStop(1, rgb(PV.color.map((c) => Math.min(255, c + 22))));
-      ctx.fillStyle = pg; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.bezierCurveTo(-L * 0.6, -L * 0.62, L * 0.55, -L * 0.6, L * 0.95, -L * 0.12); ctx.lineTo(L * 0.78, 0); ctx.lineTo(L * 0.95, L * 0.12); ctx.bezierCurveTo(L * 0.55, L * 0.6, -L * 0.6, L * 0.62, -L, 0); ctx.fill();
-      ctx.restore(); }
-    // 앞쪽 굵은 뿌리·흙 가닥: 빠르게 지나감 (미끄럼 속도감)
-    const par = 1.35;
-    ctx.strokeStyle = rgb([14, 11, 9], 0.92);
-    for (const q of B.deco.fg) {
-      const x = ax - (q.s - B.cs) * k * par; if (x < -200 || x > W + 200) continue;
-      const yb = q.top ? 0 : H, dir = q.top ? 1 : -1; ctx.lineWidth = q.w * k; ctx.beginPath(); ctx.moveTo(x, yb - dir * 10); ctx.quadraticCurveTo(x + q.bend * k * 0.5, yb + dir * q.len * k * 0.5, x + q.bend * k, yb + dir * q.len * k); ctx.stroke();
-    }
-    // 가장자리 어둠 + 처음 어둠에서 밝아짐
-    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.6); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-    if (B.fade > 0) { ctx.fillStyle = `rgba(0,0,0,${B.fade})`; ctx.fillRect(0, 0, W, H); }
-  }
+  function startUnder() { zoomCv.width = zoomCv.height = 1; startStory(); }   // 굴을 빠져나오면 이야기 장면으로
+  function stepUnder(dt) { if (S.story) stepStory(dt); }
+  const cavePenCv = document.createElement('canvas'), cavePenG = cavePenCv.getContext('2d');
+  function drawUnder() { if (S.story) drawStory(); }
 
   // ── 루프: 60Hz 고정 단계 + 프레임 저하 시 입자 수 줄이기 ──────
   let last = performance.now(), acc = 0, frameAvg = 1 / 60, qBad = 0, qGood = 0;
@@ -5867,7 +5473,7 @@
   function debugStory(key) {   // 테스트용: 이야기 장면 바로 열기
     S.bur.phase = 'dark'; startStory(); const T = S.story; T.fade = 0;
     if (key === 'cave') { const go = () => { if (storyArt('cave')) stEnterCave(T); else setTimeout(go, 50); }; go(); }
-    if (key === 'deep') { stEnterDeep(T); } if (key === 'island') { stEnterIsland(T); }
+    if (key === 'island') { stEnterIsland(T); }
   }
   window.__game = { artDiag, debugStory, stPathAt, peachScreen: () => { const T = S.story; return [stX(T, T.peach.x), stY(T, T.peach.y)]; }, faScreen: (X, Y) => faScreen(X, Y), reliefOff: 1, drawPenguinFigure, penguinView, surfaceAt, get sim() { return sim; }, drawFrame: () => draw(1 / 60), step, keys, STEP, penScale, floeTopAt, terrainHeightAt, depthAt, S, C, cam, layout, pointers, project, reset, screenDirToWorld, lum, activeFloes, jumpMaxDist };
 })();

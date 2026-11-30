@@ -1,11 +1,10 @@
 # 이야기 장면 배경 (assets/story/*.png) → story_art.js
-# <2> 얼음 동굴 cave · <3> 물속 deep · <4> 벚꽃 섬 island. 큰 그림은 타일(각 2048px 이하)로 나눠 아이패드에서 한 장짜리 큰 디코딩을 피함
+# <2> 얼음 동굴 cave · <3>+<4> 벚꽃 섬 island (아래쪽 물속 남색까지 이어진 한 장). 큰 그림은 타일(각 2048px 이하)로 나눠 아이패드에서 한 장짜리 큰 디코딩을 피함
 import io, base64, json, re
 from PIL import Image
 OLD = ''.join(map(chr, [103, 114, 105, 115]))
 SRC = {
     'cave':   dict(path='assets/story/cave.png',   scale=1.0,  q=88),
-    'deep':   dict(path='assets/story/deep.png',   scale=0.25, q=90),   # 부드러운 그라데이션이라 1/4 로 줄여도 같음 (게임에서 원래 크기로 늘려 그림)
     'island': dict(path='assets/story/island.png', scale=1.0,  q=86),
 }
 TILE = 2048
