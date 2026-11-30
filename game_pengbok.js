@@ -5320,6 +5320,20 @@
     for (const t of A.tiles) { const a0 = Math.max(sx0, t.x0), a1 = Math.min(sx1, t.x1), b0 = Math.max(sy0, t.y0), b1 = Math.min(sy1, t.y1); if (a1 <= a0 || b1 <= b0) continue;
       ctx.drawImage(t.img, a0 * A.k - t.px, b0 * A.k - t.py, (a1 - a0) * A.k, (b1 - b0) * A.k, (a0 - sx0) * sc, (b0 - sy0) * sc, (a1 - a0) * sc, (b1 - b0) * sc); }
   }
+  function stDrawWash(T) {   // 물가 파도 (바다의 해안 물결처럼): 수면에서 표시선까지 물이 밀려 올라왔다 빠짐, 앞선에 거품
+    const WS = T.cfg.wash; if (!WS) return; const wy = T.cfg.water, tt = S.time, col = WS.color.join(','), sw = (u) => { const r = u - Math.floor(u); return r < 0.4 ? 1 - Math.pow(1 - r / 0.4, 2) : 1 - Math.pow((r - 0.4) / 0.6, 1.6); };   // 빠르게 밀려 올라왔다 천천히 빠짐
+    const segs = []; { const E = WS.edge; for (let i = 0; i < E.length; i++) segs.push([E[i][0], wy - E[i][1]]); }
+    const lp = WS.lap, edgeAt = (x) => { const k = 0.55 + 0.45 * sw(tt / WS.period + x * 0.0009) * (0.75 + 0.25 * Math.sin(x * 0.013 + tt * 0.7)); return k; };
+    const pts = []; const E = WS.edge;
+    for (let i = 0; i < E.length - 1; i++) { const a = E[i], b = E[i + 1], n = Math.max(1, Math.round((b[0] - a[0]) / 12)); for (let k = 0; k < n; k++) { const u = k / n, c = (1 - Math.cos(Math.PI * u)) / 2, x = lerp(a[0], b[0], u), hmax = wy - lerp(a[1], b[1], c);   /* 표시점 사이를 둥글게 */ pts.push([x, wy - hmax * edgeAt(x)]); } }
+    for (let x = lp[0]; x <= lp[1]; x += 14) pts.push([x, wy - lp[2] * (0.3 + 0.7 * sw(tt / WS.period * 1.3 + x * 0.002)) * (0.6 + 0.4 * Math.sin(x * 0.03 + tt * 1.4))]);
+    if (pts.length < 2) return;
+    const top = Math.min(...pts.map((q) => q[1])), g = ctx.createLinearGradient(0, stY(T, top), 0, stY(T, wy) + 2);
+    g.addColorStop(0, `rgba(${col},${WS.alpha * 0.35})`); g.addColorStop(1, `rgba(${col},${WS.alpha})`);
+    ctx.save(); ctx.beginPath(); ctx.moveTo(stX(T, pts[0][0]), stY(T, wy) + 2); for (const q of pts) ctx.lineTo(stX(T, q[0]), stY(T, q[1])); ctx.lineTo(stX(T, pts[pts.length - 1][0]), stY(T, wy) + 2); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(245,252,255,${WS.foam * 0.6})`; ctx.lineWidth = Math.max(1, 2.2 * T.sc); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(stX(T, q[0]), stY(T, q[1])) : ctx.moveTo(stX(T, q[0]), stY(T, q[1])))); ctx.stroke();   // 앞선 거품
+    ctx.strokeStyle = `rgba(245,252,255,${WS.foam * 0.35})`; ctx.lineWidth = Math.max(2, 8 * T.sc); ctx.stroke(); ctx.restore();
+  }
   function stDrawGlints(T) {   // 수면 효과 (사용자 표시 선): 선을 따라 은은한 빛이 천천히 흐르며 반짝 (바다 수면처럼)
     const G = T.cfg.surf; if (!G) return; const col = STY.water.line.join(','), tt = S.time, sc = T.sc;
     ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.lineCap = 'round';
@@ -5394,7 +5408,7 @@
     if (T.scene === 'deep' && T.cfg.darkFrom) { const D = T.cfg, k = clamp((T.y - D.exitY) / (D.start[1] - D.exitY), 0, 1), c = STY.darkColor; ctx.fillStyle = `rgba(${c.join(',')},${(D.darkFrom * Math.pow(k, 0.8)).toFixed(3)})`; ctx.fillRect(0, 0, W, H); }   // 깊은 남색 → 수면 쪽 밝은 물색으로 이어짐
     const wy = T.scene === 'cave' ? T.cfg.water : T.scene === 'island' ? T.cfg.water : null;
     if (T.scene === 'deep') { const ys = stY(T, 0); for (let i = 0; i < 4; i++) { const x = ((i * 0.31 + S.time * 0.01) % 1) * W, g = ctx.createLinearGradient(x, ys, x + W * 0.12, H); g.addColorStop(0, 'rgba(200,240,255,0.10)'); g.addColorStop(1, 'rgba(200,240,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, ys); ctx.lineTo(x + W * 0.06, ys); ctx.lineTo(x + W * 0.2, H); ctx.lineTo(x + W * 0.1, H); ctx.closePath(); ctx.fill(); } }   // 위에서 내려오는 빛살
-    stDrawGlints(T);
+    stDrawGlints(T); stDrawWash(T);
     if (wy != null) stDrawWater(T, wy);
     { const ps = T.scene === 'island' ? peachSpr() : null, PA = window.STORY_ART && window.STORY_ART.peach;   // 복숭아 (사용자 그림): 매달린 채 → 떨어짐 → 먹으면 작아짐
       if (ps && !T.peachDone && (!T.peach || T.peach.s > 0.02)) { const P1 = T.peach, cx = P1 ? P1.x : PA.ox + PA.w / 2, cy = P1 ? P1.y : PA.oy + PA.h / 2, s2 = (P1 ? P1.s * (P1.sz || 1) : 1) * T.sc;
