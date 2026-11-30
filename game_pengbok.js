@@ -4198,7 +4198,9 @@
   }
   function updateUiLum(dt) {
     const now = performance.now();
-    if (C.ui.adapt.readback === false) {   // 화면 픽셀 읽기(getImageData)는 기기에서 그리기를 멈추게 함 → 장소로 밝기를 어림
+    if (C.ui.adapt.readback === false && S.story && S.story.art && S.story.cfg) {   // 이야기 장면: 버튼 뒤 그림 밝기 (그림을 한 번 작게 읽어 둔 밝기 지도 → 매 프레임 화면 읽기 없음)
+      const T = S.story, a = layout.action, ax = T.cx + (a.x - W * STY.camera.anchor[0]) / T.sc, ay = T.cy + (a.y - H * STY.camera.anchor[1]) / T.sc, Lm = stLumAt(T, ax, ay); lum.target.ring = lum.target.action = Lm == null ? 0.06 : Lm;
+    } else if (C.ui.adapt.readback === false) {   // 화면 픽셀 읽기(getImageData)는 기기에서 그리기를 멈추게 함 → 장소로 밝기를 어림
       const p = S.p; lum.target.ring = lum.target.action = p.mode === 'island' ? C.ui.adapt.landLum : p.mode === 'floe' ? C.ui.adapt.iceLum : C.ui.adapt.seaLum;
     } else if (now - lum.lastSample > C.ui.adapt.sampleMs) {
       lum.lastSample = now;
@@ -4816,10 +4818,10 @@
     for (const [f, k] of L) { const q = project(f.x, f.y, f.z), dx = q[0] - ox, dy = q[1] - oy; let lx = dx * ca + dy * sa - mx, ly = -dx * sa + dy * ca; const ll = Math.hypot(lx, ly) || 1, m = Math.min(1, lim / ll); lx = lx * m + mx; ly *= m;
       const cx = (lx + push) * kx, cy = (ly - y0) * ky, r = G.createRadialGradient(cx, cy, 0, cx, cy, rad * kx); r.addColorStop(0, `rgba(${FL.land},${(FL.alpha * k).toFixed(3)})`); r.addColorStop(1, `rgba(${FL.land},0)`); G.fillStyle = r; G.fillRect(0, 0, iw, ih); }
     if (pop && g.hull && g.hull.ell) {   // 뽁: 입구 테두리 그늘 (몸이 입구 그늘 속으로 들어가는 것처럼, 잘린 면이 밝게 보이지 않게)
-      const F = FA.stuck.fit, PS = F.popShade || { width: 0.45, alpha: 0.75 }; let hx = 0; for (const q of g.hull.ell) hx += (q[0] - ox) * ca + (q[1] - oy) * sa; hx /= g.hull.ell.length;
-      const x0 = (hx + push) * kx, x1 = (hx + push + PS.width * g.hp) * kx, gr = G.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, `rgba(${F.color.join(',')},${PS.alpha})`); gr.addColorStop(1, `rgba(${F.color.join(',')},0)`);
+      const F = FA.stuck.fit, PS = F.popShade || { width: 0.12, alpha: 0.8, from: 0.45, to: 0.75 }; let hx = 0, hm = Infinity; for (const q of g.hull.ell) { const v = (q[0] - ox) * ca + (q[1] - oy) * sa; hx += v; hm = Math.min(hm, v); } hx /= g.hull.ell.length;   // 입구 가운데 · 보이는 앞끝(입구 테두리)
+      const x0 = (hm + push) * kx, x1 = (hx + push + PS.width * g.hp) * kx,   /* 입구 테두리에서 짙고 몸 쪽으로 부드럽게 옅어짐 (끼었을 때 그늘 길이와 비슷하게) */ gr = G.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, `rgba(${F.color.join(',')},${PS.alpha})`); gr.addColorStop(1, `rgba(${F.color.join(',')},0)`);
       G.fillStyle = gr; G.fillRect(0, 0, iw, ih);
-      const dk = smooth(PS.from ?? 0.3, PS.to ?? 0.6, clamp(S.bur.t / BUR.popTime, 0, 1)); if (dk > 0) { G.fillStyle = `rgba(${F.color.join(',')},${dk})`; G.fillRect(0, 0, iw, ih); } }   // 남은 몸(엉덩이·발)도 굴 그늘 속으로 어두워지며 사라짐
+      const dk = smooth(PS.from ?? 0.45, PS.to ?? 0.75, clamp(S.bur.t / BUR.popTime, 0, 1)); if (dk > 0) { G.fillStyle = `rgba(${F.color.join(',')},${dk})`; G.fillRect(0, 0, iw, ih); } }   // 남은 몸(엉덩이·발)도 굴 그늘 속으로 어두워지며 사라짐
     G.globalCompositeOperation = 'source-over';
     if (!stLitCv.ok) try { stLitCv.ok = true; if (G.getImageData(Math.floor(iw * 0.6), Math.floor(ih * 0.55), 1, 1).data[3] === 0) { stLitBad = true; return null; } } catch (_) { stLitBad = true; return null; }   // 기기에서 빈 캔버스면 빛 없이
     return stLitCv;
@@ -5162,6 +5164,12 @@
     const cx = l + ax / sc, cy = tp + ay / sc; if (snap) { T.cx = cx; T.cy = cy; } else { const k = ease(STY.camera.follow, dt); T.cx += (cx - T.cx) * k; T.cy += (cy - T.cy) * k; }
     if (vw < A.w) T.cx = clamp(T.cx, ax / sc, A.w - vw + ax / sc); if (vh < A.h) T.cy = clamp(T.cy, ay / sc, A.h - vh + ay / sc);   // 확대가 바뀌는 동안에도 그림 밖이 보이지 않게
   }
+  function stLumAt(T, x, y) {   // 그림 판 (x, y) 둘레 밝기 0~1 (그림마다 한 번 64px 폭으로 줄여 읽어 둠)
+    const A = T.art; if (!A) return null;
+    if (!A.lum) { A.lum = 'x'; try { const w = 64, h = Math.max(1, Math.round(64 * A.h / A.w)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); stArtBlit(g, T, 0, 0, A.w, A.h, 0, 0, w / A.w);
+      const d = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255; A.lum = { w, h, L }; } catch (_) { A.lum = null; } }
+    const M = A.lum; if (!M || M === 'x') return null; const i = clamp(Math.floor(x / A.w * M.w), 0, M.w - 1), j = clamp(Math.floor(y / A.h * M.h), 0, M.h - 1); return M.L[j * M.w + i];
+  }
   const stX = (T, x) => W * STY.camera.anchor[0] + (x - T.cx) * T.sc, stY = (T, y) => H * STY.camera.anchor[1] + (y - T.cy) * T.sc;
   function stSplash(T, x, y, n, sp) { for (let i = 0; i < n; i++) T.drops.push({ x: x + (Math.random() - 0.5) * T.cfg.penPx * 0.6, y, vx: (Math.random() - 0.5) * T.cfg.penPx * 2.2, vy: -lerp(1.2, 3.2, Math.random()) * T.cfg.penPx * Math.min(1.3, sp || 1), r: lerp(0.025, 0.06, Math.random()) * T.cfg.penPx, t: 0 }); T.rips.push({ x, t: 0, life: 1.4, r: 1.4 }, { x: x + 4, t: -0.15, life: 1.2, r: 0.9 }); buzz(12); }
   function stPlunge(T, x, y, sp) {   // 풍덩: 바다와 같은 물보라 (SPLASH_DROPS 왕관·잔 물보라·물방울 값을 그림 px 로)
@@ -5178,7 +5186,7 @@
     const P0 = P.penguin, [mx] = readMove2D(), hold = dash && slideHeld(), F = pxw(T, hold ? P.slideForce : P0.moveForce.water), MX = pxw(T, hold ? P.slideMaxSpeed * 0.6 : P0.maxSpeed.water);
     if (hold && !T.dashOn) { T.vx += T.dir * pxw(T, P.slideInitialSpeed * 0.45); T.dashOn = true; } if (!hold) T.dashOn = false;
     T.vx += mx * F * dt; T.vx *= Math.exp(-P.friction.water * dt); T.vx = clamp(T.vx, -MX, MX); T.x = clamp(T.x + T.vx * dt, x0, x1); if (T.x === x0 || T.x === x1) T.vx = 0;
-    T.y = waterY + T.cfg.penPx * (T.peachDone && STY.float ? STY.float.swim : 0.16) + Math.sin(S.time * 2.1) * T.cfg.bob;   // 복숭아 먹은 뒤: 물 위에 둥둥 (덜 잠김) T.rot = Math.sin(S.time * 1.7) * 0.04;
+    T.y = waterY + T.cfg.penPx * (STY.water.sink ?? 0.16)   /* 바다만큼 잠김 */ + Math.sin(S.time * 2.1) * T.cfg.bob;   // 복숭아 먹은 뒤: 물 위에 둥둥 (덜 잠김) T.rot = Math.sin(S.time * 1.7) * 0.04;
     if (Math.abs(mx) > 0.05) { S.p.inputAt = S.time; stFace(T, mx); }
     const sp = Math.abs(T.vx) / MX; S.bur.pose = hold ? 7 : 6; S.p.vx = 0; S.p.air = false;   // 슬라이딩 헤엄 자세 (땅 자세로 바뀌지 않게)
     if (STY.water.spray > 0 && sp > 0.15 && Math.random() < dt * STY.water.spray * sp) T.drops.push({ x: T.x - T.dir * T.cfg.penPx * 0.5, y: waterY, vx: -T.dir * lerp(0.2, 1, Math.random()) * T.cfg.penPx, vy: -lerp(0.8, 2.2, Math.random()) * T.cfg.penPx, r: lerp(0.02, 0.045, Math.random()) * T.cfg.penPx, t: 0 });   // 헤엄 물방울
@@ -5301,11 +5309,13 @@
     if (!T.art) { T.art = storyArt('island'); if (T.art) { T.waitIsland = false; stCam(T, T.x, T.phase === 'rise' ? T.y : T.y - (I.camLift ? I.camLift[0] : 0), true); if (T.phase !== 'rise') stSplash(T, T.x, wy, 20, 1.2); } return; }
     if (T.darkIn) { T.darkA = Math.max(0, (T.darkA || 0) - dt / I.rise.darkIn); if (T.darkA === 0) T.darkIn = false; }   // 어둠에서 서서히 밝아짐
     { const F = STY.float, on = F && T.peachDone && T.phase !== 'swim' && !(T.phase === 'walk' && (T.s || 0) < I.penPx * (F.shore ?? 2)),   /* 물가·물에서는 떠오르지 않음 */ hold = on && actionHeld();   // 복숭아 먹은 뒤: 땅 위에서 둥둥 떠 있음 (잠수 대신 버튼을 누르면 더 떠오름)
-      T.fltK = clamp((T.fltK || 0) + (on ? dt * 1.2 : -dt * 3), 0, 1); T.fltH = (T.fltH || 0) + ((hold ? F.hold : 0) - (T.fltH || 0)) * ease(hold ? F.rise : F.fall, dt);
+      T.fltK = clamp((T.fltK || 0) + (on ? dt * 1.2 : -dt * 3), 0, 1); if (F) T.fltH = (T.fltH || 0) + ((hold ? F.hold : 0) - (T.fltH || 0)) * ease(hold ? F.rise : F.fall, dt);
       T.lift = F ? I.penPx * smooth(0, 1, T.fltK) * (F.hover + T.fltH + F.bob * Math.sin(S.time * 2.2)) : 0; }
     if (T.phase === 'rise') {   // 위아래로만: 떠오르는 힘 + 물 저항 + 위아래 입력
       const R = I.rise, P0 = P.penguin, my = readMove2D()[1], F = pxw(T, P0.moveForce.water) * R.force, MX = pxw(T, P0.maxSpeed.water) * R.maxMul;
-      T.vy += (my * F - pxw(T, R.buoy)) * dt; T.vy *= Math.exp(-P.friction.water * R.drag * dt); T.vy = clamp(T.vy, -MX, MX); T.y = Math.min(T.art.h - I.penPx * 0.5, T.y + T.vy * dt); T.vx = 0;
+      T.vy += (my * F - pxw(T, R.buoy)) * dt; T.vy *= Math.exp(-P.friction.water * R.drag * dt); T.vy = clamp(T.vy, -MX, MX); T.vx = 0;
+      { const yb = T.art.h - I.penPx * (R.floorGap ?? 0.6); T.y += T.vy * dt; if (T.y >= yb) { T.y = yb; if (T.vy > 0) T.vy = 0; T.floorK = Math.min(1, (T.floorK || 0) + dt * 2); } else T.floorK = Math.max(0, (T.floorK || 0) - dt * 3);   /* 아무것도 안 누르면 가라앉고, 그림 아래 끝에선 더 안 내려가고 둥둥 */
+        T.bobY = (T.floorK || 0) * Math.sin(S.time * 2) * I.penPx * 0.06; }
       { const k = clamp((R.y - T.y) / (R.y - wy), 0, 1); T.x = lerp(R.x, R.toX, smooth(0, 0.6, k)) + Math.sin(k * Math.PI * 1.5) * I.penPx * R.wiggle;   // 빨간 길: 오른쪽 아래에서 살짝 휘며 위로
         T.sc = T.sc0 * lerp(R.zoom, 1, smooth(0, 1, k)); }   // 확대에서 점점 멀어짐
       if (Math.abs(my) > 0.05) S.p.inputAt = S.time; { const fl = STY.surfFlat ? smooth(STY.surfFlat[0], STY.surfFlat[1], (T.y - wy) / I.penPx) : 1; T.rot += ((T.vy < -5 ? (T.dir < 0 ? 1.1 : -1.1) * fl : 0) - T.rot) * ease(5, dt); }   /* 올라갈 땐 머리를 위로, 수면 가까이에선 점점 가로로 누움 */ S.bur.pose = 6;
@@ -5435,7 +5445,7 @@
     ctx.restore(); ctx.globalAlpha = 1;
   }
   function stDrawPen(T, waterY, alpha) {   // 펭귄: 한 번 그려 두고 (회전) → 물 위는 그대로, 물속은 옅고 푸르게
-    const u = (T.cfg ? T.cfg.penPx * T.sc : T.u) * (T.grow || 1), v = penguinView(), px = stX(T, T.x), py = stY(T, T.y - (waterY == null ? T.lift || 0 : 0)), cw = Math.ceil(u * 3.2), pw = Math.ceil(cw * DPR);
+    const u = (T.cfg ? T.cfg.penPx * T.sc : T.u) * (T.grow || 1), v = penguinView(), px = stX(T, T.x), py = stY(T, T.y - (waterY == null ? T.lift || 0 : 0) + (T.phase === 'rise' ? T.bobY || 0 : 0)), cw = Math.ceil(u * 3.2), pw = Math.ceil(cw * DPR);
     fitCv(cavePenCv, pw, pw); const G = cavePenG; G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, pw, pw);
     G.setTransform(DPR, 0, 0, DPR, cw / 2 * DPR, cw / 2 * DPR); G.rotate(T.rot || 0); G.translate(0, u * 0.45); drawPenguinFigure(G, u, v, 'above', null); G.setTransform(1, 0, 0, 1, 0, 0);
     if (T.glow > 0.01) { G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(${STY.island.peach.glow.join(',')},${0.55 * T.glow})`; G.fillRect(0, 0, pw, pw); G.globalCompositeOperation = 'source-over'; }
