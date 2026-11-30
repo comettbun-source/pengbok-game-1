@@ -830,7 +830,7 @@
   const hintEl = document.getElementById('hint'); let hintTimer = 0, hintShown = false;
   function showHint() {
     const H = C.INTRO_HINT; if (!hintEl || !H || !H.enabled) return;
-    hintEl.textContent = H.text; hintEl.style.transition = 'none'; hintEl.classList.remove('on'); void hintEl.offsetWidth;
+    hintEl.textContent = H.text; hintEl.style.fontSize = ''; hintEl.style.transition = 'none'; hintEl.classList.remove('on'); void hintEl.offsetWidth;
     hintEl.style.transition = `opacity ${H.fadeIn}s ease`; hintShown = true;
     clearTimeout(hintTimer); hintTimer = setTimeout(() => { if (hintShown) hintEl.classList.add('on'); }, H.delay * 1000);
   }
@@ -5466,9 +5466,10 @@
           const gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,236,200,${0.55 + 0.35 * b})`); gr.addColorStop(0.5, `rgba(255,190,200,${0.25 + 0.25 * b})`); gr.addColorStop(1, 'rgba(255,190,200,0)'); ctx.fillStyle = gr; ctx.fillRect(x - r, y - r, r * 2, r * 2);
           ctx.strokeStyle = `rgba(255,245,235,${0.6 * (1 - b)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, PA.w * s2 * (0.7 + 0.9 * b), 0, Math.PI * 2); ctx.stroke(); }
         ctx.save(); ctx.translate(stX(T, cx), stY(T, cy)); ctx.rotate(P1 ? P1.rot || 0 : 0); ctx.drawImage(ps, -PA.w / 2 * s2, -PA.h / 2 * s2, PA.w * s2, PA.h * s2); ctx.restore(); } }
+    stDrawFireflies(T);   // 반딧불이: 물속 층 (펭귄 아래)
     const inWater = (T.scene === 'cave' || T.scene === 'island') && (T.phase === 'swim' || T.phase === 'drop');
     stDrawPen(T, inWater ? wy : null, (T.phase === 'under' || T.phase === 'dive' || T.phase === 'hole' || T.phase === 'rise' ? 0.8 : 1) * (T.penA ?? 1));   // 동굴 물속은 살짝 옅게
-    stDrawFx(T); stDrawFireflies(T);
+    stDrawFx(T);
     if (T.credit > 0) {   // 크레딧 (임시 문구)
       ctx.fillStyle = `rgba(20,14,30,${0.35 * T.credit})`; ctx.fillRect(0, 0, W, H); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const L = STY.credits, lh = Math.min(42, H / (L.length + 4)); L.forEach((s, i) => { ctx.font = `${i === 0 ? 30 : 18}px 'Gowun Batang', 'Nanum Myeongjo', serif`; ctx.fillStyle = `rgba(255,255,255,${0.92 * T.credit})`; ctx.fillText(s, W / 2, H / 2 + (i - (L.length - 1) / 2) * lh); });
@@ -5476,25 +5477,33 @@
     stDrawDark(T); stDrawSnap(T);
   }
   let bubbleCv = null; const bubbleGlow = () => { if (bubbleCv) return bubbleCv; const n = 32, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(200,240,255,1)'); r.addColorStop(0.4, 'rgba(160,220,255,0.35)'); r.addColorStop(1, 'rgba(160,220,255,0)'); g.fillStyle = r; g.fillRect(0, 0, n, n); bubbleCv = c; return c; };
-  let ffBlue = null; const ffBlueSpr = () => { if (ffBlue) return ffBlue; const n = 48, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(225,245,255,1)'); r.addColorStop(0.18, 'rgba(120,205,255,0.9)'); r.addColorStop(0.5, 'rgba(63,160,255,0.25)'); r.addColorStop(1, 'rgba(63,160,255,0)'); g.fillStyle = r; g.fillRect(0, 0, n, n); ffBlue = c; return c; };
   function stGuideGoal(T) {   // 파란 반딧불이가 안내하는 곳: 동굴 물 위 → 해저 굴 입구, 물속 → 굴 안, 섬 물속 → 수면
     const C2 = T.cfg; if (T.scene === 'cave' && C2.fireflies) { const HC = C2.holeCut; if (T.phase === 'under') return HC.center; if (T.phase === 'swim' || T.phase === 'ledge' || T.phase === 'rock' || T.phase === 'air') return [HC.center[0] + C2.penPx * 1.2, C2.water + C2.penPx * 0.35]; return null; }
     if (T.scene === 'island' && T.phase === 'rise' && C2.rise) return [C2.rise.toX, C2.water - C2.penPx * 0.2];
     return null;
   }
-  function stFireflies(T, dt) {
-    const goal = stGuideGoal(T), n = 4, P0 = T.cfg.penPx; if (!T.ffs) T.ffs = [];
-    if (!goal) { for (const f of T.ffs) f.a = Math.max(0, f.a - dt * 1.5); return; }
-    if (T.ffs.length !== n || T.ffsScene !== T.scene) { T.ffsScene = T.scene; T.ffs = Array.from({ length: n }, (_, i) => ({ x: T.x, y: T.y - P0 * 0.5, a: 0, ph: i * 1.9 + Math.random(), k: i })); }
-    const dx = goal[0] - T.x, dy = goal[1] - T.y, d = Math.hypot(dx, dy) || 1, lead = Math.min(d, P0 * 2.6);
-    for (const f of T.ffs) { const along = lead * (0.45 + 0.22 * f.k), tx = T.x + dx / d * along + Math.sin(S.time * 0.9 + f.ph) * P0 * 0.35, ty = T.y - P0 * 0.35 + dy / d * along + Math.cos(S.time * 1.2 + f.ph * 1.3) * P0 * 0.25;
-      const kk = ease(2.2, dt); f.x += (tx - f.x) * kk; f.y += (ty - f.y) * kk; f.a = Math.min(1, f.a + dt * 0.8); }
+  function stFireflies(T, dt) {   // 바다 반딧불이와 같은 빛 구름(모양·크기·색·숨쉬기)을 그림 판에: 펭귄 앞에서 맴돌며 목적지 쪽으로 이끎. 물속에만
+    const goal = stGuideGoal(T), M = S.ff && S.ff.members, P0 = T.cfg.penPx, u2 = P0 / penH(), wy = T.cfg.water; if (!T.ffs) T.ffs = [];
+    if (!goal || !M) { for (const f of T.ffs) f.a = Math.max(0, f.a - dt * 1.5); return; }
+    const under = T.phase === 'under' || T.phase === 'rise', top = (m) => wy + (under ? P0 * 0.25 : m.depth * u2 + P0 * 0.04);   // 수면 위로는 절대 안 올라감
+    if (T.ffs.length !== M.length || T.ffsScene !== T.scene) { T.ffsScene = T.scene; T.ffs = M.map((m) => ({ m, x: T.x, y: Math.max(T.y, top(m)), vx: 0, vy: 0, a: 0, streak: 0, ang: 0 })); }
+    const dx = goal[0] - T.x, dy = goal[1] - T.y, d = Math.hypot(dx, dy) || 1, lead = Math.min(d, P0 * 2.6), cx = T.x + dx / d * lead, cy = under ? T.y + dy / d * lead : wy;
+    for (const f of T.ffs) { const m = f.m, an = S.time * m.w + m.ph, tx = cx + Math.cos(an) * m.rad * u2, ty = Math.max(top(m), cy + Math.sin(an) * m.rad * u2 * (under ? 1 : 0.3) + (under ? 0 : m.depth * u2));
+      const kk = ease(2.4 - m.delay * 2, dt), ox = f.x, oy = f.y; f.x += (tx - f.x) * kk; f.y = Math.max(top(m), f.y + (ty - f.y) * kk);
+      f.vx = (f.x - ox) / Math.max(dt, 1e-3); f.vy = (f.y - oy) / Math.max(dt, 1e-3); const sp = Math.hypot(f.vx, f.vy);
+      f.streak = clamp(sp / (C.FIREFLY.streak.speedRef * u2), 0, 1); if (sp > 2) f.ang = Math.atan2(f.vy, f.vx); f.a = Math.min(1, f.a + dt * 0.8); }
   }
   function stDrawFireflies(T) {
-    if (!T.ffs || !T.ffs.length) return; const spr = ffBlueSpr(); ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const f of T.ffs) { if (f.a < 0.01) continue; const b = 0.55 + 0.45 * Math.sin(S.time * 2.6 + f.ph * 2.1), r = T.cfg.penPx * T.sc * (0.22 + 0.06 * b);
-      ctx.globalAlpha = f.a * (0.5 + 0.5 * b); ctx.drawImage(spr, stX(T, f.x) - r, stY(T, f.y) - r, r * 2, r * 2); }
-    ctx.restore(); ctx.globalAlpha = 1;
+    if (!T.ffs || !T.ffs.length) return; const F = C.FIREFLY, K = F.colors, u2 = T.cfg.penPx / penH(), flat = T.phase === 'under' || T.phase === 'rise' ? 0.85 : 0.6;
+    for (const f of T.ffs) { const m = f.m, a = m.alpha * breath(m) * f.a; if (a < 0.004) continue;
+      const sx = stX(T, f.x), sy = stY(T, f.y), R = clamp(m.size * u2 * T.sc, 2, 140), big = m.size >= F.bigSize, ang = Math.atan2(Math.sin(f.ang) * flat, Math.cos(f.ang));
+      if (!big) ffEllipse('outer', sx, sy, R * K.outer[2] * 1.1, R * K.outer[2] * flat, ang, K.outer[1] * a, K.outer[3]);
+      if (f.streak > 0.02) { const len = R * F.streak.maxLen * f.streak; ffEllipse('body', sx - Math.cos(ang) * len * 0.5, sy - Math.sin(ang) * len * 0.5, len * 0.55 + R * 0.3, R * 0.16, ang, K.body[1] * a * f.streak * 0.8, K.body[3]); }
+      if (big) ffEllipse('body', sx, sy, R * K.body[2] * 1.4, R * K.body[2] * 1.4 * flat, ang, F.bigBodyAlpha * a, K.body[3]);
+      else for (const L of m.lobes) ffEllipse('body', sx + (Math.cos(ang) * L.ox - Math.sin(ang) * L.oy) * R, sy + (Math.sin(ang) * L.ox + Math.cos(ang) * L.oy) * R * flat, R * K.body[2] * L.s * L.st, R * K.body[2] * L.s * flat, ang, K.body[1] * a / Math.sqrt(m.lobes.length), K.body[3]);
+      if (m.size <= F.rimMaxSize) ffEllipse('rim', sx, sy, R * K.rim[2] * 1.08, R * K.rim[2] * flat, ang, K.rim[1] * a, K.rim[3]);
+      for (const q of m.pins) { const pr = Math.max(0.8, R * K.core[2] * q.s); ffEllipse('core', sx + (Math.cos(ang) * q.ox - Math.sin(ang) * q.oy) * R, sy + (Math.sin(ang) * q.ox + Math.cos(ang) * q.oy) * R * flat, pr, pr * Math.max(flat, 0.7), 0, K.core[1] * a, K.core[3]); } }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
   let rayCv = null;
   function raySpr() {   // 빛살 한 줄: 가로는 가운데 밝고 양옆으로 부드럽게, 세로는 수면에서 아래로 옅어짐 (한 번만 그림)
@@ -5506,7 +5515,7 @@
   function stHint(show) {   // 동굴 자막: 시작 장면 안내 문구와 같은 글씨·자리·페이드 (발바닥 버튼 그림 + 문구)
     if (!hintEl || show === stHintOn) return; stHintOn = show;
     if (show) { let img = ''; try { img = `<img src="${pawCv.toDataURL()}" style="height:1.25em;vertical-align:-0.3em;margin-right:0.35em;filter:brightness(0) invert(1);opacity:.9">`; } catch (_) {}
-      hintEl.innerHTML = img + STY.cave.hint.text; hintEl.style.transition = `opacity ${C.INTRO_HINT.fadeIn}s ease`; void hintEl.offsetWidth; hintEl.classList.add('on'); }
+      hintEl.innerHTML = img + STY.cave.hint.text; hintEl.style.fontSize = (STY.cave.hint.size || 17) + 'px'; hintEl.style.transition = `opacity ${C.INTRO_HINT.fadeIn}s ease`; void hintEl.offsetWidth; hintEl.classList.add('on'); }
     else { hintEl.style.transition = `opacity ${C.INTRO_HINT.fadeOut}s ease`; hintEl.classList.remove('on'); }
   }
   function stDrawDark(T) { if (T.darkA > 0.001) { const c = STY.darkColor || [2, 18, 52]; ctx.fillStyle = `rgba(${c.join(',')},${T.darkA})`; ctx.fillRect(0, 0, W, H); } }   // 구멍 지날 때 어둠
