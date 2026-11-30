@@ -5,6 +5,7 @@ from PIL import Image
 OLD = ''.join(map(chr, [103, 114, 105, 115]))
 SRC = {
     'cave':   dict(path='assets/story/cave.png',   scale=1.0,  q=88),
+    'pit':    dict(path='assets/story/pit.png',    scale=0.5,  q=84),   # 굴 속 (낀 뒤 동굴로 떨어지는 구덩이, IMG_6543). 부드러운 그림이라 절반 해상도 한 장
     'island': dict(path='assets/story/island_wide.png', scale=1.0,  q=86, x0=-1712, ext=dict(y0=3400, scale=0.5, q=80)),   # 왼쪽으로 넓힌 물 (IMG_6540): 원래 그림 좌표는 그대로, 넓힌 부분은 x < 0. ext: 넓힌 부분은 화이트 경계 아래(y0 부터)만, 부드러운 물이라 절반 해상도 한 장 (화이트는 싣지 않음 → 디코딩 메모리 절약)
 }
 TILE = 2048

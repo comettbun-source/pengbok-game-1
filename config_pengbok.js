@@ -753,7 +753,7 @@ const STARS = {
 // 물 위·땅 위 움직임은 바다·해안과 같은 물리 값(PHYSICS)을 펭귄 키 기준으로 옮겨 씀
 const STORY = {
   enabled: true,
-  fall: { time: 1.2, streaks: 70 },                 // <1> 떨어지는 굴 (임시): 길이(초) · 빛줄기 수
+  fall: { time: 2.6, streaks: 70, art: 'pit', center: [2115, 1873], zoom: [1, 3.2], glow: 0.85, pen: { from: [0.5, 0.2], size: [1.5, 0.12], spin: 3.2, ease: 0.8 } },   // <1> 낀 뒤 떨어지는 굴 속 (그림 IMG_6543): 길이(초) · center = 아래 푸른 빛 자리(그림 px) · zoom 처음→끝 확대 · glow 끝에 번지는 푸른 빛 · pen: 펭귄 시작 자리(화면 비율)·크기 처음→끝(배)·도는 빠르기 (streaks = 그림이 준비 안 됐을 때 빛줄기 수)
   paw: { alpha: 1.5, face: 0.24, lineK: 0.38, line: 1.3 },        // 이야기 장면 발바닥 버튼: 진하기 배율(밝은 배경에서도 보이게) · 채움 진하기 · 선 굵기 배율
   penScreen: 55 / 380,                              // 펭귄 키 = 화면 높이의 이 비율 (모든 이야기 장면에서 같은 크기, 얼음 동굴 기준). 장면별 penPx 는 이 값 × viewH 로 정해짐
   darkColor: [2, 18, 52],                          // 구멍 지날 때 어둠 색 (깊은 남색)

@@ -4893,7 +4893,7 @@
   // 끼어 있을 때 발바닥 버튼을 새로 누름 → 바둥 (손을 뗐다가 새로 누른 것만 셈)
   function burPress() {
     const B = S.bur; if (!B || B.phase !== 'stuck' || !B.armed) return;
-    if (STY && STY.enabled && window.STORY_ART) storyArt('cave');   // 다음 장면 그림을 미리 불러 둠 (넘어갈 때 기다리지 않게)
+    if (STY && STY.enabled && window.STORY_ART) { storyArt('cave'); if (STY.fall.art) storyArt(STY.fall.art); }   // 다음 장면 그림을 미리 불러 둠 (넘어갈 때 기다리지 않게)
     B.presses++; B.push = 1; B.shake = 1; B.pressT = S.time; S.p.tobKick = 1; buzz(BUR.buzz.tap); burDirt(5); log('burrowTap');
     if (B.presses >= BUR.taps) { B.phase = 'pop'; B.t = 0; B.popA0 = penA(); buzz(BUR.buzz.pop); burDirt(14, true); log('burrowPop'); }
   }
@@ -5155,7 +5155,7 @@
     Object.assign(p, { mode: 'island', air: false, sliding: false, belly: false, depth: null, wclass: null, waterDepth: 0, sink: 0, vx: 0, vy: 0, vz: 0, sit: false, tobKick: 0 });
     try { hideHint(); } catch (_) {}   // 시작 안내 문구는 닫음
     S.story = { scene: 'fall', t: 0, fade: 0, snapA: 1, fadeTo: 0, next: null, u: B.u, sc: 1, cx: 0, cy: 0, x: 0, y: 0, vx: 0, vy: 0, dir: -1, rot: 0, grow: 1, drops: [], rips: [], bubbles: [], sparks: [], phase: 'fall', cfg: null, art: null };
-    storyArt('cave'); log('storyStart');
+    storyArt('cave'); if (STY.fall.art) storyArt(STY.fall.art); log('storyStart');
   }
   function storyGo(fn) { const T = S.story; stSnap(); T.snapA = 1; fn(); T.fade = 0; }   // 지금 화면을 떠 두고 다음 장면으로 → 떠 둔 화면이 서서히 사라짐 (검은 화면 없이)
   function storyScene(T, key) { T.scene = key; T.cfg = STY[key]; T.art = storyArt(key); T.t = 0; T.drops.length = 0; T.rips.length = 0; T.sd = []; T.ss = []; T.dv = null; T.bubbles.length = 0; if (STY.penScreen && T.cfg.viewH) T.cfg.penPx = STY.penScreen * T.cfg.viewH;   /* 펭귄 화면 크기는 모든 장면에서 같게 (그림 속 펭귄 키 = 화면 비율 × 보이는 그림 높이) */
@@ -5269,7 +5269,7 @@
   function ledgeY(L, x) { const P2 = L.pts; if (x <= P2[0][0]) return P2[0][1]; for (let i = 1; i < P2.length; i++) if (x <= P2[i][0]) { const a = P2[i - 1], b = P2[i]; return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0])); } return P2[P2.length - 1][1]; }
   function stOnLedge(T, L, x, vx) { T.phase = 'ledge'; T.ledge = L; T.x = clamp(x, L.pts[0][0], L.pts[L.pts.length - 1][0]); T.y = ledgeY(L, T.x); T.vx = vx || 0; T.vy = 0; T.rot = 0; S.p.air = false; S.bur.pose = null; }
   function stEnterCave(T) {
-    storyScene(T, 'cave'); const Cv = T.cfg; T.dir = -1; stFace(T, -1); stOnLedge(T, Cv.ledges.hole, Cv.arrive[0], -pxw(T, Cv.arrive[1])); T.slideIn = true; S.bur.pose = 7;   /* 굴 구멍 바닥에 도착 → 물 쪽으로 미끄러져 나옴 */
+    storyScene(T, 'cave'); if (STY.fall.art) storyFree(STY.fall.art); T.grow = 1; const Cv = T.cfg; T.dir = -1; stFace(T, -1); stOnLedge(T, Cv.ledges.hole, Cv.arrive[0], -pxw(T, Cv.arrive[1])); T.slideIn = true; S.bur.pose = 7;   /* 굴 구멍 바닥에 도착 → 물 쪽으로 미끄러져 나옴 */
     S.bur.pose = 6; T.next = null; T.fadeTo = 0; stCam(T, T.x, T.y, true); storyArt('island');   // 다음 장면 그림 미리 (넘어갈 때 기다리지 않게)
   }
   function stepCave(T, dt, jump) {
@@ -5556,7 +5556,18 @@
   function drawStory() {
     const T = S.story;
     if (T.scene !== 'fall' && !T.art) { if (stSnapCv.width > 1) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(stSnapCv, 0, 0); ctx.restore(); } else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); } return; }   // 다음 장면 그림이 아직이면 앞 화면 그대로
-    if (T.scene === 'fall') {   // <1> 임시: 어둠 속 빛줄기가 위로 스쳐 지나감 (아래로 떨어지는 느낌) + 가운데 분홍 빛
+    if (T.scene === 'fall' && STY.fall.art && storyArt(STY.fall.art)) {   /* <1> 굴 속 그림 (IMG_6543): 아래 푸른 빛(동굴) 쪽으로 빨려 들어가듯 점점 가까워지고, 펭귄은 작아지며 그 빛 속으로 떨어짐 */
+      const FL = STY.fall, A = storyArt(FL.art), k = clamp(T.t / FL.time, 0, 1), e = k * k * (3 - 2 * k), z = lerp(FL.zoom[0], FL.zoom[1], k * k), Sc = Math.max(W / A.w, H / A.h) * z, hx = FL.center[0], hy = FL.center[1];
+      const nx = W / 2 + (hx - A.w / 2) * Sc / z, ny = H / 2 + (hy - A.h / 2) * Sc / z;   // 처음: 화면을 꽉 채운 그림에서 빛이 있는 자리 → 끝: 화면 가운데
+      const px = clamp(lerp(nx, W / 2, e), W - (A.w - hx) * Sc, hx * Sc), py = clamp(lerp(ny, H * 0.5, e), H - (A.h - hy) * Sc, hy * Sc);   // 그림 밖이 보이지 않게
+      ctx.fillStyle = '#0a0a1c'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingEnabled = true;
+      for (const t of A.tiles) ctx.drawImage(t.img, px + (t.ox - hx) * Sc, py + (t.oy - hy) * Sc, t.img.width / t.k * Sc, t.img.height / t.k * Sc);
+      { const r = Math.max(W, H) * (0.12 + 0.9 * k * k), gr = ctx.createRadialGradient(px, py, 0, px, py, r), ga = FL.glow * k * k; gr.addColorStop(0, `rgba(120,200,255,${ga})`); gr.addColorStop(0.5, `rgba(60,120,235,${ga * 0.55})`); gr.addColorStop(1, 'rgba(40,80,200,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }   // 가까워질수록 푸른 빛이 번져 동굴로 이어짐
+      { const PF = FL.pen, ks = Math.pow(k, PF.ease), ax = W * STY.camera.anchor[0], ay = H * STY.camera.anchor[1], sx = lerp(W * PF.from[0], px, ks), sy = lerp(H * PF.from[1], py, ks);   // 펭귄: 빙글 돌며 작아져 빛 속으로
+        T.grow = lerp(PF.size[0], PF.size[1], ks); T.sc = 1; T.cx = 0; T.cy = 0; T.x = sx - ax; T.y = sy - ay + T.u * T.grow * 0.45; T.rot = T.t * PF.spin; S.bur.pose = 6; stDrawPen(T, null, (1 - smooth(0.82, 1, k)) * smooth(0, 0.08, k)); }
+      stDrawSnap(T); return;
+    }
+    if (T.scene === 'fall') {   // <1> (그림이 아직 준비 안 됐을 때) 어둠 속 빛줄기가 위로 스쳐 지나감 + 가운데 분홍 빛
       ctx.fillStyle = '#050309'; ctx.fillRect(0, 0, W, H);
       const tt = S.time, k = T.scene === 'fall' ? clamp(T.t / STY.fall.time, 0, 1) : 1, cx = W / 2, cy = H * 0.55, r0 = Math.max(W, H) * 0.6;
       const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, r0); gr.addColorStop(0, `rgba(255,170,215,${0.25 + 0.3 * k})`); gr.addColorStop(0.35, 'rgba(120,90,200,0.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
