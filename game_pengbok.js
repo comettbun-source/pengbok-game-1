@@ -5337,7 +5337,7 @@
     const X = (x) => stX(T, x), Y = (y) => stY(T, y), y0 = Y(wy), cw = 3, xs0 = Math.max(0, Math.floor(X(cols[0].x) * DPR)), xs1 = Math.min(canvas.width, Math.ceil(X(cols[cols.length - 1].x) * DPR));
     if (xs1 <= xs0) return;
     const at = (sx) => { const wx = T.cx + (sx / DPR - W * STY.camera.anchor[0]) / T.sc; let i = 1; while (i < cols.length - 1 && cols[i].x < wx) i++; const a = cols[i - 1], b = cols[i], u = clamp((wx - a.x) / Math.max(1e-6, b.x - a.x), 0, 1); return { r: lerp(a.r, b.r, u), wet: lerp(a.wet, b.wet, u), thin: lerp(a.thin, b.thin, u), lap: a.lap && b.lap, x: wx }; };
-    const gs = ctx.createLinearGradient(0, 0, 0, 1); gs.addColorStop(0, `rgba(${film},${(SH.lipAlpha * WS.alpha).toFixed(3)})`); gs.addColorStop(0.1, `rgba(${film},${(SH.alpha[1] * WS.alpha).toFixed(3)})`); gs.addColorStop(1, `rgba(${film},${(SH.alpha[0] * WS.alpha).toFixed(3)})`);   // 물막: 앞선(물테두리) → 물가 투명
+    const wc = (WS.color || [240, 248, 255]).join(','), A = SH.alpha[1] * WS.alpha, gs = ctx.createLinearGradient(0, 0, 0, 1); gs.addColorStop(0, `rgba(${wc},0)`); gs.addColorStop(0.3, `rgba(${wc},${(A * 0.75).toFixed(3)})`); gs.addColorStop(0.6, `rgba(${wc},${A.toFixed(3)})`); gs.addColorStop(0.88, `rgba(${wc},${(A * 0.5).toFixed(3)})`); gs.addColorStop(1, `rgba(${wc},0)`);   /* 수면 쪽 끝도 부드럽게 (끝선 없음) */   // 하얗고 투명한 물막: 앞선은 부드럽게 사라지고 가운데가 가장 진함 (선 없음)
     const gw = ctx.createLinearGradient(0, 0, 0, 1); gw.addColorStop(0, `rgba(${wet},0)`); gw.addColorStop(0.35, `rgba(${wet},${(C.SHORE_WASH.wetAlpha * WS.wetMul * 0.6).toFixed(3)})`); gw.addColorStop(1, `rgba(${wet},${(C.SHORE_WASH.wetAlpha * WS.wetMul).toFixed(3)})`);   // 젖은 땅
     const R = WS.rock, wv = C.FLOE_ART.waterWave, sk = C.FLOE_ART.sinkColor.join(',');
     const gr = R && ctx.createLinearGradient(0, 0, 0, 1); if (gr) { gr.addColorStop(0, 'rgba(8,14,22,0)'); gr.addColorStop(1, `rgba(8,14,22,${R[4]})`); }   // 바위 젖은 띠 (빙하처럼)
@@ -5345,9 +5345,9 @@
     ctx.save();
     const col = (sx, top, bot, fill, al) => { const h = (bot - top) * DPR; if (h <= 0.3) return; ctx.globalAlpha = al; ctx.setTransform(cw, 0, 0, h, sx, top * DPR); ctx.fillStyle = fill; ctx.fillRect(0, 0, 1, 1); };
     for (let sx = xs0; sx < xs1; sx += cw) { const q = at(sx + cw / 2), sc = T.sc;
-      if (!q.lap) { col(sx, Y(wy - q.wet), y0 + 1, gw, 1); col(sx, Y(wy - q.r), y0 + 1, gs, q.thin * (0.75 + 0.25 * smooth(0.25, 0.6, 0.5 + 0.5 * noise1(q.x / 60 + tt * 0.4)))); }
+      if (!q.lap) { if (WS.wetMul > 0) col(sx, Y(wy - q.wet), y0 + 1, gw, 1); col(sx, Y(wy - q.r * 1.15), y0 + 6 * T.sc, gs, q.thin); }
       else if (R) { const ex = smooth(R[0], R[0] + 60, q.x) * (1 - smooth(R[1] - 60, R[1], q.x)), lap = (Math.sin(tt * wv.lapSpeed + q.x * 0.02) + 0.4 * Math.sin(tt * wv.speed[0] * 1.7 + q.x * 0.05)) * R[3] * sc, yl = y0 - lap * 0.6;   // 빙하 수면선처럼 찰랑
-        col(sx, yl - R[2] * sc, yl, gr, ex); col(sx, y0, y0 + R[2] * 1.6 * sc, gk, ex); col(sx, yl, y0 + 2, gs, ex * 0.8); }
+        if (R[4] > 0) col(sx, yl - R[2] * sc, yl, gr, ex); col(sx, y0, y0 + R[2] * 1.6 * sc, gk, ex); col(sx, yl - R[2] * 0.6 * sc, y0 + R[2] * 0.3 * sc, gs, ex * 0.9); }
     }
     ctx.restore(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1;
   }
