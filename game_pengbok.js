@@ -5259,6 +5259,17 @@
     stPathLen(path); for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i]; if (b[0] > a[0] + 1) return path.cum[i - 1]; if (x >= b[0]) return path.cum[i - 1] + (path.cum[i] - path.cum[i - 1]) * clamp((a[0] - x) / Math.max(1e-6, a[0] - b[0]), 0, 1); }
     return path.len;
   }
+  function stWalkInput(T, I, mx, my) {   // 길을 따라 미는 양: 계단처럼 꺾인 조각(세로에 가까운 곳)에서도 막히지 않게, 앞뒤로 조금 떨어진 두 점의 방향으로 봄
+    const L = I.penPx * (STY.walkLook ?? 1.2), a = stPathAt(I.path, Math.max(0, T.s - L)), b = stPathAt(I.path, Math.min(I.path.len, T.s + L)), dx = b.x - a.x, dy = b.y - a.y, dl = Math.hypot(dx, dy) || 1, mag = Math.hypot(mx, my);
+    let m = (mx * dx + my * dy) / dl;
+    if (mag < 0.1) { T.walkKey = null; return m; }
+    const key = Math.abs(mx) >= Math.abs(my) ? (mx > 0 ? 'R' : 'L') : (my < 0 ? 'U' : 'D');
+    if (key === 'U') m = mag; else if (key === 'D') m = -mag;   /* 위 = 길을 따라 앞으로(도착 쪽), 아래 = 뒤로 */
+    else if (T.walkKey === key && T.walkSg) m = T.walkSg * Math.max(Math.abs(m), 0.8 * mag);   /* 같은 쪽을 계속 누르면 꺾이는 길(지그재그)에서도 그대로 이어서 감 */
+    else if (Math.abs(m) < 0.7 * mag) m = (Math.sign(m) || Math.sign(mx * dx) || 1) * 0.7 * mag;   /* 누르는 쪽으로는 늘 걸어감 (오르막도 점프 없이) */
+    T.walkKey = key; T.walkSg = Math.sign(m) || T.walkSg;
+    return m;
+  }
   function stPathSNear(path, pt) {   // 점 pt 에 가장 가까운 길 위 거리 s
     stPathLen(path); let best = 0, bd = Infinity; for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, u = clamp(((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / L2, 0, 1), d = Math.hypot(a[0] + dx * u - pt[0], a[1] + dy * u - pt[1]); if (d < bd) { bd = d; best = path.cum[i - 1] + (path.cum[i] - path.cum[i - 1]) * u; } }
     return best;
@@ -5407,7 +5418,7 @@
       else if (T.vy > 0 && T.y >= wy + I.penPx * (STY.water.sink ?? 0.16)) { T.phase = 'swim'; T.rot = 0; S.p.air = false; T.belly = false; T.vx *= 0.5; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); }
       T.x = clamp(T.x, I.shore - I.penPx * 8, I.swimMax);
     } else if (T.phase === 'walk') {
-      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = mx * q.tx + my * q.ty, F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore), TB = P.toboggan, upHill = T.peachForm && (Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || -1)) * q.ty < -(STY.peachArt.noSlideUp ?? 0.18), held = slideHeld() && TB && !upHill;   /* 변신 뒤 오르막에선 슬라이딩 안 됨 */
+      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = stWalkInput(T, I, mx, my), F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore), TB = P.toboggan, upHill = T.peachForm && (Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || -1)) * q.ty < -(STY.peachArt.noSlideUp ?? 0.18), held = slideHeld() && TB && !upHill;   /* 변신 뒤 오르막에선 슬라이딩 안 됨 */
       if (held) {   // 바다 땅과 같은 배 슬라이딩 (터보건): 시작 속도 → 발로 주기적으로 차며 미끄러짐 · 모래 감쇠 · 최고 속도
         const sg = Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || Math.sign(q.tx * T.dir) || 1);
         if (!T.tob) { T.tob = true; T.tobT = 0; T.v = sg * Math.max(Math.abs(T.v), pxw(T, P.slideInitialSpeed * P.shoreSlideMul)); log('islandSlide'); }
@@ -5640,8 +5651,7 @@
     if (T.burst) { const BU = T.cfg.peach.burst || { life: 1.4, rays: 14, len: 3.2, alpha: 0.9 }, u = T.burst.t / BU.life, u0 = Math.min(1, T.burst.t / 0.12), px = stX(T, T.x), py = stY(T, T.y - T.cfg.penPx * 0.5), P0 = T.cfg.penPx * T.sc, fade = 1 - smooth(0.15, 1, u);   /* 변신 빛 '팟': 섬광 → 빛살이 뻗어 나가며 사라짐 */
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       { const r = P0 * (0.6 + 2.6 * Math.pow(u, 0.5)), gr = ctx.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, `rgba(255,250,236,${BU.alpha * u0 * fade})`); gr.addColorStop(0.3, `rgba(255,214,226,${BU.alpha * 0.55 * u0 * fade})`); gr.addColorStop(1, 'rgba(255,200,215,0)'); ctx.fillStyle = gr; ctx.fillRect(px - r, py - r, r * 2, r * 2); }
-      const spr = raySpr(), r0 = rng(311); for (let i = 0; i < BU.rays; i++) { const a = (i / BU.rays) * Math.PI * 2 + r0() * 0.3 + T.burst.t * 0.4, L = P0 * BU.len * (0.55 + 0.45 * r0()) * (0.3 + 0.7 * Math.pow(u0, 0.5)) * (0.7 + 0.5 * u), wd = P0 * (0.22 + 0.12 * r0());
-        ctx.globalAlpha = BU.alpha * 0.8 * u0 * fade; ctx.save(); ctx.translate(px, py); ctx.rotate(a - Math.PI / 2); ctx.drawImage(spr, -wd / 2, P0 * 0.15, wd, L); ctx.restore(); }
+      { const r2 = P0 * (1.2 + 3.4 * Math.pow(u, 0.6)), g2 = ctx.createRadialGradient(px, py, r2 * 0.25, px, py, r2); g2.addColorStop(0, `rgba(255,228,236,${BU.alpha * 0.35 * u0 * fade})`); g2.addColorStop(0.55, `rgba(255,214,230,${BU.alpha * 0.14 * u0 * fade})`); g2.addColorStop(1, 'rgba(255,210,225,0)'); ctx.fillStyle = g2; ctx.fillRect(px - r2, py - r2, r2 * 2, r2 * 2); }   /* 선 없이 부드러운 빛 번짐 두 겹 (퍼지며 사라짐) */
       ctx.restore(); ctx.globalAlpha = 1; }
     if (T.credit > 0) {   // 마지막 제목: 카메라가 올라가는 동안 서서히 나타남 (한 줄, 화면 폭에 맞춤)
       const L = STY.credits, TS = STY.creditStyle || {}, a = T.credit; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -5743,7 +5753,7 @@
     if (T.phase === 'iair' || T.hopH != null) return F('jump');
     if (T.phase === 'swim' || T.phase === 'rise') return Object.assign(F(alt('slide1', 'slide4', PC.swimHz)), { swim: T.phase === 'swim' });
     const I = T.cfg, st = Math.floor((T.s || 0) / (I.penPx * PC.stride));
-    if (T.phase === 'finale') return F(T.t < (PC.finaleBack ?? 1.6) ? (st % 2 ? 'back2' : 'back1') : 'walkB');   /* 도착(분홍 점): 잠깐 뒤돌아 봄 → 옆모습 */
+    if (T.phase === 'finale') return F('walkB');   /* 도착: 뒤돌지 않고 옆모습으로 서 있음 */
     if (T.phase === 'walk') {
       if (T.tob) return F(Math.abs(T.v || 0) > I.penPx * 0.12 ? alt('slide1', 'slide4', PC.slideHz) : 'slide1');   /* 엎드림은 슬라이딩 버튼(발바닥 꾹)일 때만 */
       const nb = (PC.backS || (PC.backS = (PC.backAt || []).map((pt) => stPathSNear(I.path, pt)))).some((sb) => Math.abs(T.s - sb) < I.penPx * (PC.backR ?? 0.7));
