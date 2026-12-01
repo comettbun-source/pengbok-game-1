@@ -5821,7 +5821,7 @@
   //    매 프레임 장소·거리로 정한 크기로 부드럽게 바뀜. 발소리·풍덩은 그때그때 한 번 ──
   const SND = (() => {
     const SC = C.SOUND, A = window.SOUND_ART; let ac = null, master = null, ready = false, starting = false; const buf = {}, loops = {};
-    const LOOPS = ['sea', 'coast', 'forest', 'cave', 'dive', 'lake', 'waterfall'];
+    const LOOPS = ['sea', 'coast', 'forest', 'forest_night', 'cave', 'dive', 'lake', 'waterfall'];
     const b64buf = (parts) => { const b = atob(parts.join('')), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
     const decode = (ab) => new Promise((res, rej) => { try { const pr = ac.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); } catch (e) { rej(e); } });
     function loopBuf(b) {   // 끝 X 초를 처음 X 초에 겹쳐(같은 힘 곡선) 이음매 없는 반복 버퍼
@@ -5838,8 +5838,15 @@
         for (const k of LOOPS) { if (!buf[k]) continue; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = loopBuf(buf[k]); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(master); src.start(ac.currentTime + Math.random() * 0.05); loops[k] = { src, g, v: 0 }; }
         ready = true; } catch (e) { console.warn('sound', e); }
     }
-    const kick = () => { if (!starting) start(); else if (ac && ac.state === 'suspended' && ac.resume) ac.resume(); };
-    window.addEventListener('pointerdown', kick, true); window.addEventListener('keydown', kick, true); window.addEventListener('touchend', kick, true);
+    let unlocked = false, tag = null;
+    const SILENT = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAAAA';
+    const kick = () => {   /* 아이패드: 손을 뗄 때(touchend·click)마다 소리 길을 다시 열어 봄 — 터치 시작만으로는 안 열림. 무음 <audio> 를 틀어 두면 무음 스위치여도 소리가 남 */
+      if (!starting) start();
+      if (!tag) { try { tag = new Audio(SILENT); tag.loop = true; tag.setAttribute('playsinline', ''); tag.volume = 0.01; } catch (_) {} }
+      if (tag && tag.paused) { try { const pr = tag.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {} }
+      if (ac) { try { if (ac.state !== 'running' && ac.resume) ac.resume(); if (!unlocked || ac.state !== 'running') { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(ac.destination); o.start(0); } if (ac.state === 'running') unlocked = true; } catch (_) {} }
+    };
+    for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown']) window.addEventListener(ev, kick, true);
     document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { if (ac.suspend) ac.suspend(); } else if (ac.resume) ac.resume(); });
     function play(name, vol = 1, rate = 1) {
       if (!ready) return; const keys = Array.isArray(name) ? name : [name], k = keys[Math.floor(Math.random() * keys.length)], b = buf[k]; if (!b || vol <= 0.001) return;
@@ -5852,14 +5859,14 @@
       if (kind === 'ice') play(stepKeys('ice'), V.ice * vol, r); else if (kind === 'sand') play(stepKeys('sand'), V.sand * vol, r); else play(stepKeys('forest'), V.forestStep * vol, r);
     }
     function splash(size, vol = 1) {   // size: 'small' | 'normal' | 'big'
-      const V = SC.vol; if (size === 'small') play('splash_small', V.splashSmall * vol, lerp(0.95, 1.08, Math.random())); else play('splash', (size === 'big' ? V.splashBig : V.splash) * vol, size === 'big' ? 0.88 : lerp(0.95, 1.05, Math.random()));
+      const V = SC.vol; if (size === 'small') play('splash', V.splashSmall * vol, lerp(1.08, 1.2, Math.random()));   /* 작은풍덩 = 풍덩을 작게 (살짝 높게) */ else play('splash', (size === 'big' ? V.splashBig : V.splash) * vol, size === 'big' ? 0.88 : lerp(0.95, 1.05, Math.random()));
     }
     function update(target) {   // target: { 이름: 0~1 }, 없는 이름은 0
       if (!ready) return; const t = ac.currentTime, V = SC.vol;
       for (const k of LOOPS) { const L = loops[k]; if (!L) continue; const v = clamp((target[k] || 0), 0, 1) * (V[k] ?? 1); if (Math.abs(v - L.v) > 0.002) { L.v = v; L.g.gain.setTargetAtTime(v, t, SC.fade / 3); } }
     }
     let plays = 0; const play0 = play; play = (...a) => { plays++; S.sndLast = Array.isArray(a[0]) ? a[0][0] : a[0]; return play0(...a); };
-    return { play: (...a) => play(...a), step, splash, update, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : null) };
+    return { play: (...a) => play(...a), step, splash, update, get state() { return ac ? ac.state : 'none'; }, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : null) };
   })();
   function soundMix() {   // 지금 장소에 맞는 배경 소리 크기 (멀어지면 줄고 가까워지면 커짐)
     const SC = C.SOUND, out = {}; if (!SC) return out; const T = S.story, p = S.p;
@@ -5877,8 +5884,8 @@
     const inl = inlandDist(p.x, p.y);   /* 해안선에서 안쪽(+)·바다 쪽(−) 거리 */
     out.sea = 1 - smooth(SC.seaInland[0], SC.seaInland[1], inl);   /* 파도(빙하 바다): 바다에 있을 땐 늘, 땅 안쪽으로 들어가면 사라짐 */
     out.coast = 1 - smooth(SC.coast[0], SC.coast[1], Math.abs(inl));   /* 해안: 바닷가 바위·해안선 근처에서 커짐 */
-    out.forest = smooth(SC.forestIn[0], SC.forestIn[1], inl);   /* 숲속: 바다 다음 육지 안쪽(구덩이 전까지) */
-    if (S.bur && (S.bur.phase === 'pop' || S.bur.phase === 'story')) out.forest *= 0.3;
+    out.forest = out.forest_night = smooth(SC.forestIn[0], SC.forestIn[1], inl);   /* 숲속: 바다 다음 육지 안쪽(구덩이 전까지) */
+    if (S.bur && (S.bur.phase === 'pop' || S.bur.phase === 'story')) { out.forest *= 0.3; out.forest_night *= 0.3; }
     return out;
   }
 

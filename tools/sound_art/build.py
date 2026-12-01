@@ -1,5 +1,5 @@
 # 사운드 (assets/sound/src/*.mp3, 사용자 녹음) → 다듬기(앞 무음 자르기·발소리 한 걸음씩 나누기·끝 페이드) → sound_art.js
-# 원본 파일 이름이 깨져 와서 소리 모양으로 구분함: ice_steps=빙하 발소리 · forest_steps=숲 발소리 · sand_steps=모래 발소리 · splash=풍덩 · splash_small=작은풍덩 · pit_fall=땅굴떨어짐
+# 원본 이름(압축 파일로 확인): ice_steps=빙하 발소리 · forest_steps=숲 발소리 · sand_steps=모래발소리 · splash=풍덩 (작은풍덩은 같은 소리를 작게) · pit_fall=땅굴떨어짐 · forest_night=숲속밤
 #   forest=숲속 · sea=파도1빙하 · dive=잠수 · waterfall=폭포 · cave=동굴 · coast=해안 · lake=호수
 import subprocess, io, base64, json, re, wave, os
 import numpy as np
@@ -38,9 +38,8 @@ ice = steps(load('ice_steps')); [put(f'ice{i}', s) for i, s in enumerate(ice)]
 sand = steps(load('sand_steps')); [put(f'sand{i}', s) for i, s in enumerate(sand)]
 fst = steps(load('forest_steps'), maxLen=0.22); put('forest0', fst[0])   # 숲 발소리: 팟팟팟팟 중 한 걸음만
 put('splash', fade(lead(load('splash')), 0, 0.8), kbps=80)
-put('splash_small', fade(lead(load('splash_small')), 0, 0.6), kbps=64)
 put('pit_fall', fade(lead(load('pit_fall')), 0.05, 0.8), kbps=80)
-for k in ['forest', 'sea', 'dive', 'waterfall', 'cave', 'coast', 'lake']:   # 배경 소리 (반복): 앞 무음만 자르고, 이음매는 게임에서 끝·처음을 겹쳐 자연스럽게
+for k in ['forest', 'forest_night', 'sea', 'dive', 'waterfall', 'cave', 'coast', 'lake']:   # 배경 소리 (반복): 앞 무음만 자르고, 이음매는 게임에서 끝·처음을 겹쳐 자연스럽게
     put(k, fade(lead(load(k)), 0.02, 0.0), mono=False, kbps=80)
 parts = {}
 for k, b in out.items():

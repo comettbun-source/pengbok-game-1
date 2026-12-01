@@ -819,8 +819,8 @@ const SOUND = {
   fade: 0.6,                   // 배경 소리 크기가 바뀌는 빠르기 (초, 클수록 천천히)
   loopXfade: 1.5,              // 반복 이음매를 겹치는 길이 (초)
   vol: {                       // 소리마다 크기
-    sea: 0.55, coast: 0.6, forest: 0.6, cave: 0.55, dive: 0.6, lake: 0.5, waterfall: 0.75,
-    ice: 0.5, sand: 0.55, forestStep: 0.5, splash: 0.85, splashSmall: 0.45, splashBig: 1.0, pitFall: 0.85,
+    sea: 0.55, coast: 0.6, forest: 0.6, forest_night: 0.5, cave: 0.55, dive: 0.6, lake: 0.5, waterfall: 0.75,
+    ice: 0.5, sand: 0.55, forestStep: 0.5, splash: 0.85, splashSmall: 0.35, splashBig: 1.0, pitFall: 0.85,
   },
   coast: [2, 12],              // 해안: 해안선에서 이 거리(월드) 안에서 커짐 (바다·땅 양쪽)
   seaInland: [0, 6],           // 파도(빙하 바다): 땅 안쪽으로 이만큼 들어가면 사라짐
