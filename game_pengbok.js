@@ -1293,6 +1293,7 @@
       }
       if (stepN !== p.stepN && (p.mode === 'island' || (p.mode === 'floe' && p.floe))) {   // 발자국: 흙은 눌린 자국, 빙하는 긁힘 자국
         p.stepN = stepN;
+        SND.step(p.mode === 'floe' ? 'ice' : (IT && inlandDist(p.x, p.y) < IT.zones[0].to ? 'sand' : 'forest'));   /* 발소리: 빙하 · 모래 · 숲 */
         // 기운 쪽 발 하나: wobble>0 = 화면 오른쪽으로 기움 → 화면 오른쪽에 있는 발
         const FP = C.FOOTPRINTS, fx = Math.cos(p.face), fy = Math.sin(p.face), o = penH() * FP.stride / 2;
         const leftOnRight = -fy * rig.R[0] + fx * rig.R[1] >= 0, side = (Math.sin(p.phase) > 0) === leftOnRight ? 1 : -1;
@@ -1394,6 +1395,7 @@
       p.dive.h = 0; p.dive.v = -impulseW(depth, 2 * Math.PI / WE.period, WE.dampingRatio);
       if (sim) sim.drop(p.x, p.y, SIM.body.penguinRadius * C.penguin.scale * 1.6, -SIM.body.entryImpulse * Math.abs(vz));
       splashDrops(p.x, p.y, Math.abs(vz));               // 둘레로 튀는 작은 물방울
+      SND.splash('normal', clamp(0.7 + Math.abs(vz) * 0.08, 0.7, 1));   /* 풍덩: 빙하에서 바다로 들어갈 때마다 */
       log('splash');
     }
     if (mode !== 'water' && prev === 'water') ripple(p.x, p.y, 1.2, 1.2, W2.ripple.alpha * 0.5);
@@ -5163,7 +5165,7 @@
     Object.assign(p, { mode: 'island', air: false, sliding: false, belly: false, depth: null, wclass: null, waterDepth: 0, sink: 0, vx: 0, vy: 0, vz: 0, sit: false, tobKick: 0 });
     try { hideHint(); } catch (_) {}   // 시작 안내 문구는 닫음
     S.story = { scene: 'fall', t: 0, fade: 0, snapA: 1, fadeTo: 0, next: null, u: B.u, sc: 1, cx: 0, cy: 0, x: 0, y: 0, vx: 0, vy: 0, dir: -1, rot: 0, grow: 1, drops: [], rips: [], bubbles: [], sparks: [], phase: 'fall', cfg: null, art: null };
-    storyArt('cave'); if (STY.fall.art) storyArt(STY.fall.art); log('storyStart');
+    storyArt('cave'); if (STY.fall.art) storyArt(STY.fall.art); SND.play('pit_fall', C.SOUND ? C.SOUND.vol.pitFall : 0.8); log('storyStart');   /* 땅굴 떨어짐 소리 */
   }
   function storyGo(fn) { const T = S.story; stSnap(); T.snapA = 1; fn(); T.fade = 0; }   // 지금 화면을 떠 두고 다음 장면으로 → 떠 둔 화면이 서서히 사라짐 (검은 화면 없이)
   function storyScene(T, key) { T.scene = key; T.cfg = STY[key]; T.art = storyArt(key); T.t = 0; T.drops.length = 0; T.rips.length = 0; T.sd = []; T.ss = []; T.dv = null; T.bubbles.length = 0; if (STY.penScreen && T.cfg.viewH) T.cfg.penPx = STY.penScreen * T.cfg.viewH;   /* 펭귄 화면 크기는 모든 장면에서 같게 (그림 속 펭귄 키 = 화면 비율 × 보이는 그림 높이) */
@@ -5213,15 +5215,15 @@
       T.sd.push({ x: x + Math.cos(a) * r0 * K, d: Math.sin(a) * r0 * 0.8, z: 0.02, vx: Math.cos(a) * sp, vd: Math.sin(a) * sp * 0.8, vz: lerp(M.up[0], M.up[1], Math.random()), size: lerp(M.size[0], M.size[1], Math.pow(Math.random(), 1.5)), t: 0, y0: T.cfg.water }); }
     if (M.ripple) T.rips.push({ x, t: 0, life: 1.0, r: M.ripple / penH() * 0.5 }); buzz(6);
   }
-  function stSeaEntry(T, x, vz, stay) {   // = setMode 입수: 원형 물결 + (수면에 남으면) 떨어진 속도만큼 쑥 잠겼다 부력으로 동동 + 물방울
+  function stSeaEntry(T, x, vz, stay, big) {   // = setMode 입수: 원형 물결 + (수면에 남으면) 떨어진 속도만큼 쑥 잠겼다 부력으로 동동 + 물방울
     const W2 = WC(), WE = P.waterEntry; vz = Math.max(0.5, vz || 0);
     T.rips.push({ x, t: 0, life: W2.splash.ringLife, r: Math.min(STY.water.ringMax ?? 3, W2.splash.ringRadius / penH() * 0.5) });
     if (stay) { const depth = Math.min(WE.maxSinkBody * penH(), WE.minSink + WE.sinkPerSpeed * vz); T.dv = { h: 0, v: -impulseW(depth, 2 * Math.PI / WE.period, WE.dampingRatio) }; }
-    stSeaDrops(T, x, vz); buzz(12);
+    stSeaDrops(T, x, vz); buzz(12); SND.splash(big ? 'big' : vz > 2.2 ? 'normal' : 'small', clamp(0.55 + vz * 0.1, 0.55, 1));   /* 풍덩 (작은 입수는 작은풍덩) */
   }
-  function stWade(T, x) { T.rips.push({ x, t: 0, life: 1.2, r: 1.2 / penH() * 0.5 }); }   // 걸어 들어감: 물보라 없이 파문만 (바다 wadeIn)
+  function stWade(T, x) { SND.splash('small', 0.5); T.rips.push({ x, t: 0, life: 1.2, r: 1.2 / penH() * 0.5 }); }   // 걸어 들어감: 물보라 없이 파문만 (바다 wadeIn)
   function stSplash(T, x, y, n, sp) { stSeaEntry(T, x, (sp || 1) * 2.4, true); }
-  function stPlunge(T, x, y, sp) { stSeaEntry(T, x, 2 + (sp || 1) * 2.2, false); }
+  function stPlunge(T, x, y, sp, big) { stSeaEntry(T, x, 2 + (sp || 1) * 2.2, false, big); }   /* big: 구덩이에서 동굴 물로 떨어질 때 가장 큰 풍덩 */
   function stFace(T, d) { if (Math.abs(d) > 0.05) { T.dir = d < 0 ? -1 : 1; } S.p.face = (T.dir < 0 ? Math.PI : 0) - cam.yaw; }
   function stSwim(T, dt, x0, x1, waterY, dash) {   // 수면 헤엄 (바다와 같은 물 물리: 미는 힘·감쇠·최고 속도). dash: 꾹 누르면 바다처럼 쭉 뻗은 슬라이딩 헤엄
     const P0 = P.penguin, [mx] = readMove2D(), hold = dash && slideHeld(), SW = T.peachForm && STY.peachArt.swim, F = pxw(T, hold ? P.slideForce : P0.moveForce.water) * (SW ? SW.force : 1), MX = pxw(T, hold ? P.slideMaxSpeed * 0.6 : P0.maxSpeed.water) * (SW ? SW.speed : 1);   /* 변신 뒤: 누르면 더 빠르게 */
@@ -5280,7 +5282,9 @@
     return { x: lerp(a[0], b[0], k), y: lerp(a[1], b[1], k), tx, ty };
   }
   function stepStory(dt) {
-    if (S.story && S.story.cfg) { stFireflies(S.story, dt); stDrips(S.story, dt); stFalls(S.story, dt); }
+    if (S.story && S.story.cfg) { stFireflies(S.story, dt); stDrips(S.story, dt); stFalls(S.story, dt);
+      { const T1 = S.story, onFoot = (T1.phase === 'walk' && !T1.tob && T1.hopH == null) || T1.phase === 'ledge' || T1.phase === 'rock', v = T1.phase === 'walk' ? Math.abs(T1.v || 0) : Math.abs(T1.vx || 0);   /* 이야기 장면 발소리: 걸은 거리마다 한 걸음 (섬 = 숲 발소리, 동굴 눈 비탈·돌 = 빙하 발소리) */
+        if (onFoot && v > T1.cfg.penPx * 0.3) { T1.stepAcc = (T1.stepAcc || 0) + v * dt; if (T1.stepAcc > T1.cfg.penPx * (STY.stepEvery ?? 0.42)) { T1.stepAcc = 0; SND.step(T1.scene === 'cave' ? 'ice' : 'forest'); } } else T1.stepAcc = (T1.stepAcc || 0) * 0.5; } }
     { const T0 = S.story; stHint(!!(T0 && T0.scene === 'cave' && STY.cave.hint && T0.t > STY.cave.hint.after && !T0.dived && T0.phase !== 'hole')); }
     const T = S.story, B = S.bur, p = S.p; T.t += dt; B.t += dt;
     { const wet = T.cfg && (T.phase === 'swim' || T.phase === 'under' || T.phase === 'rise' || T.phase === 'hole'), spd = Math.hypot(T.vx || 0, T.vy || 0) / Math.max(1e-6, T.cfg ? stK(T) : 1); p.storySwim = wet && (spd > 0.25 || T.phase !== 'swim' || readMove2D().some((v) => Math.abs(v) > 0.1)) ? (T.dashOn ? 2 : 1) : 0; }   /* 물에서 발 파닥임 (물속은 늘, 수면은 움직일 때) */
@@ -5328,7 +5332,7 @@
         else if (T.x < T.rock[0] - 4 || T.x > T.rock[1] + 4) { T.phase = 'air'; T.vy = 0; }   // 가장자리 넘으면 물로
       }
     } else if (T.phase === 'ledge') {   // 눈 비탈·굴 바닥: 해안처럼 걷기, 미끄러운 곳은 올라가면 주르륵 미끄러져 내려옴
-      if (T.slideIn) { T.vx = Math.min(T.vx, -pxw(T, Cv.arrive[1])); S.bur.pose = 7; if (T.x <= T.ledge.pts[0][0] + 1) { T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.25; T.vy = pxw(T, Cv.arrive[2] || 3); T.vx *= 0.5; stPlunge(T, T.x, wy, Cv.arrive[1]); log('cavePlunge'); } }   // 빠르게 미끄러져 풍덩   // 도착: 배로 주르륵 미끄러져 물로
+      if (T.slideIn) { T.vx = Math.min(T.vx, -pxw(T, Cv.arrive[1])); S.bur.pose = 7; if (T.x <= T.ledge.pts[0][0] + 1) { T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.25; T.vy = pxw(T, Cv.arrive[2] || 3); T.vx *= 0.5; stPlunge(T, T.x, wy, Cv.arrive[1], true); log('cavePlunge'); } }   // 빠르게 미끄러져 풍덩   // 도착: 배로 주르륵 미끄러져 물로
       const L = T.ledge, [mx] = readMove2D(), F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore), h = 2, sl = (ledgeY(L, T.x + h) - ledgeY(L, T.x - h)) / (2 * h), sinT = sl / Math.hypot(1, sl);
       const slip = L.slip && T.x >= L.slip[0] && T.x <= L.slip[1], down = Math.sign(sl) || 0;
       T.vx += mx * F * (slip ? L.grip : 1) * dt; if (slip || (Math.abs(mx) < 0.1 && Math.abs(sinT) > 0.25)) T.vx += down * pxw(T, L.slideAccel) * Math.abs(sinT) * dt;   // 비탈: 아래로 미끄러짐
@@ -5338,7 +5342,7 @@
       const sliding = T.slideIn || (Math.abs(T.vx) > MX * 0.7 && (slip || Math.abs(mx) < 0.1)); S.bur.pose = sliding ? 7 : null; T.rot = sliding ? Math.atan(sl) * (T.dir < 0 ? 1 : -1) * 0 : 0; p.vx = Math.abs(T.vx) * penH() / Cv.penPx; p.vy = 0;
       if (slideHeld() && L.water) { if (!T.dived) T.dived = T.t; T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.2; T.vy = pxw(T, 1.4); stPlunge(T, T.x, wy, 1.1); }   // 꾹 = 바로 잠수
       else if (jump) stJump(T, 1);
-      else if ((L.water === 'left' && T.x <= x0 + 0.5 && T.vx <= 0) || (L.water === 'right' && T.x >= x1 - 0.5 && T.vx >= 0)) { if (T.slideIn) { T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.25; T.vy = pxw(T, Cv.arrive[2] || 3); T.vx *= 0.5; stPlunge(T, T.x, wy, Cv.arrive[1]); log('cavePlunge'); } else { T.phase = 'swim'; T.x = clamp(T.x, Cv.minX, Cv.maxX); stSplash(T, T.x, wy, 10, 0.7); } }   // 물로 들어감 (도착 미끄럼이면 풍덩)
+      else if ((L.water === 'left' && T.x <= x0 + 0.5 && T.vx <= 0) || (L.water === 'right' && T.x >= x1 - 0.5 && T.vx >= 0)) { if (T.slideIn) { T.slideIn = false; T.phase = 'under'; T.x = clamp(T.x, Cv.minX, Cv.maxX); T.y = wy + Cv.penPx * 0.25; T.vy = pxw(T, Cv.arrive[2] || 3); T.vx *= 0.5; stPlunge(T, T.x, wy, Cv.arrive[1], true); log('cavePlunge'); } else { T.phase = 'swim'; T.x = clamp(T.x, Cv.minX, Cv.maxX); stSplash(T, T.x, wy, 10, 0.7); } }   // 물로 들어감 (도착 미끄럼이면 풍덩)
     } else if (T.phase === 'under') {   // 물속: 좌우·위아래 자유 (떠오르는 힘 + 물 저항). 왼쪽 아래 구멍에 들어가면 <3>
       const down = slideHeld() || readMove2D()[1] > 0.3; if (slideHeld()) T.vy += pxw(T, Cv.holdDive || 4) * dt;   // 꾹 누르고 있으면 점점 깊이
       T.upMul = down ? 1 : (Cv.releaseMax ?? 2.2); if (!down) T.vy -= pxw(T, Cv.releaseUp ?? 7) * dt;   // 손을 떼면 위로 빠르게 붕
@@ -5418,7 +5422,7 @@
       else if (T.vy > 0 && T.y >= wy + I.penPx * (STY.water.sink ?? 0.16)) { T.phase = 'swim'; T.rot = 0; S.p.air = false; T.belly = false; T.vx *= 0.5; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); }
       T.x = clamp(T.x, I.shore - I.penPx * 8, I.swimMax);
     } else if (T.phase === 'walk') {
-      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = stWalkInput(T, I, mx, my), F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore), TB = P.toboggan, upHill = T.peachForm && (Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || -1)) * q.ty < -(STY.peachArt.noSlideUp ?? 0.18), held = slideHeld() && TB && !upHill;   /* 변신 뒤 오르막에선 슬라이딩 안 됨 */
+      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = stWalkInput(T, I, mx, my), F = pxw(T, P0.moveForce.shore) * (STY.walkMul ?? 1), MX = pxw(T, P0.maxSpeed.shore) * (STY.walkMul ?? 1), TB = P.toboggan, upHill = T.peachForm && (Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || -1)) * q.ty < -(STY.peachArt.noSlideUp ?? 0.18), held = slideHeld() && TB && !upHill;   /* 변신 뒤 오르막에선 슬라이딩 안 됨 */
       if (held) {   // 바다 땅과 같은 배 슬라이딩 (터보건): 시작 속도 → 발로 주기적으로 차며 미끄러짐 · 모래 감쇠 · 최고 속도
         const sg = Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || Math.sign(q.tx * T.dir) || 1);
         if (!T.tob) { T.tob = true; T.tobT = 0; T.v = sg * Math.max(Math.abs(T.v), pxw(T, P.slideInitialSpeed * P.shoreSlideMul)); log('islandSlide'); }
@@ -5812,6 +5816,72 @@
   const cavePenCv = document.createElement('canvas'), cavePenG = cavePenCv.getContext('2d');
   function drawUnder() { if (S.story) drawStory(); }
 
+
+  // ── 사운드 (sound_art.js): 첫 터치·키 입력 때 켜고(아이패드는 손대야 소리가 남) 한 번만 풀어 둠. 배경 소리는 끝과 처음을 겹친 반복 버퍼로 끊김 없이,
+  //    매 프레임 장소·거리로 정한 크기로 부드럽게 바뀜. 발소리·풍덩은 그때그때 한 번 ──
+  const SND = (() => {
+    const SC = C.SOUND, A = window.SOUND_ART; let ac = null, master = null, ready = false, starting = false; const buf = {}, loops = {};
+    const LOOPS = ['sea', 'coast', 'forest', 'cave', 'dive', 'lake', 'waterfall'];
+    const b64buf = (parts) => { const b = atob(parts.join('')), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+    const decode = (ab) => new Promise((res, rej) => { try { const pr = ac.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); } catch (e) { rej(e); } });
+    function loopBuf(b) {   // 끝 X 초를 처음 X 초에 겹쳐(같은 힘 곡선) 이음매 없는 반복 버퍼
+      const X = Math.min(Math.floor(SC.loopXfade * b.sampleRate), Math.floor(b.length / 3)), L = b.length - X, o = ac.createBuffer(b.numberOfChannels, L, b.sampleRate);
+      for (let c = 0; c < b.numberOfChannels; c++) { const src = b.getChannelData(c), dst = o.getChannelData(c); dst.set(src.subarray(0, L));
+        for (let i = 0; i < X; i++) { const u = i / X; dst[i] = src[i] * Math.sqrt(u) + src[L + i] * Math.sqrt(1 - u); } }
+      return o;
+    }
+    async function start() {
+      if (starting || !SC || !SC.enabled || !A) return; starting = true;
+      try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = new AC(); master = ac.createGain(); master.gain.value = SC.master; master.connect(ac.destination); if (ac.resume) ac.resume();
+        { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(master); o.start(0); }   /* 아이패드: 터치 순간 소리 길을 열어 둠 */
+        for (const k of Object.keys(A)) { try { buf[k] = await decode(b64buf(A[k])); } catch (e) { console.warn('sound', k, e); } }
+        for (const k of LOOPS) { if (!buf[k]) continue; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = loopBuf(buf[k]); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(master); src.start(ac.currentTime + Math.random() * 0.05); loops[k] = { src, g, v: 0 }; }
+        ready = true; } catch (e) { console.warn('sound', e); }
+    }
+    const kick = () => { if (!starting) start(); else if (ac && ac.state === 'suspended' && ac.resume) ac.resume(); };
+    window.addEventListener('pointerdown', kick, true); window.addEventListener('keydown', kick, true); window.addEventListener('touchend', kick, true);
+    document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { if (ac.suspend) ac.suspend(); } else if (ac.resume) ac.resume(); });
+    function play(name, vol = 1, rate = 1) {
+      if (!ready) return; const keys = Array.isArray(name) ? name : [name], k = keys[Math.floor(Math.random() * keys.length)], b = buf[k]; if (!b || vol <= 0.001) return;
+      const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol; src.connect(g); g.connect(master); src.start();
+    }
+    const stepKeys = (pre) => Object.keys(A || {}).filter((k) => k.startsWith(pre) && /\d$/.test(k));
+    let lastStep = 0;
+    function step(kind, vol = 1) {   // 한 걸음 = 소리 하나 (같은 순간 겹침 방지)
+      const now = performance.now(); if (now - lastStep < 90) return; lastStep = now; const V = SC.vol, R2 = SC.stepRate, r = lerp(R2[0], R2[1], Math.random());
+      if (kind === 'ice') play(stepKeys('ice'), V.ice * vol, r); else if (kind === 'sand') play(stepKeys('sand'), V.sand * vol, r); else play(stepKeys('forest'), V.forestStep * vol, r);
+    }
+    function splash(size, vol = 1) {   // size: 'small' | 'normal' | 'big'
+      const V = SC.vol; if (size === 'small') play('splash_small', V.splashSmall * vol, lerp(0.95, 1.08, Math.random())); else play('splash', (size === 'big' ? V.splashBig : V.splash) * vol, size === 'big' ? 0.88 : lerp(0.95, 1.05, Math.random()));
+    }
+    function update(target) {   // target: { 이름: 0~1 }, 없는 이름은 0
+      if (!ready) return; const t = ac.currentTime, V = SC.vol;
+      for (const k of LOOPS) { const L = loops[k]; if (!L) continue; const v = clamp((target[k] || 0), 0, 1) * (V[k] ?? 1); if (Math.abs(v - L.v) > 0.002) { L.v = v; L.g.gain.setTargetAtTime(v, t, SC.fade / 3); } }
+    }
+    let plays = 0; const play0 = play; play = (...a) => { plays++; S.sndLast = Array.isArray(a[0]) ? a[0][0] : a[0]; return play0(...a); };
+    return { play: (...a) => play(...a), step, splash, update, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : null) };
+  })();
+  function soundMix() {   // 지금 장소에 맞는 배경 소리 크기 (멀어지면 줄고 가까워지면 커짐)
+    const SC = C.SOUND, out = {}; if (!SC) return out; const T = S.story, p = S.p;
+    if (T) {
+      if (T.scene === 'fall') return out;   /* 구덩이 떨어지는 동안은 떨어지는 소리만 */
+      const wet = T.phase === 'under' || T.phase === 'rise' || T.phase === 'hole';
+      if (T.scene === 'cave') { if (wet) out.dive = 1; else out.cave = 1; }   /* 동굴: 물 위·헤엄 = 동굴 소리, 잠수하면 잠수 소리 */
+      if (T.scene === 'island' && T.cfg) { if (wet) { out.dive = 1; out.lake = 0.25; } else out.lake = 1;
+        const FC = T.cfg.falls; if (FC && !wet) { let d = Infinity; for (const F of FC.list) { const ax = F.top[0], ay = F.top[1], bx = F.bot[0], by = F.bot[1], dx = bx - ax, dy = by - ay, u = clamp(((T.x - ax) * dx + (T.y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); d = Math.min(d, Math.hypot(ax + dx * u - T.x, ay + dy * u - T.y)); }
+          const P0 = T.cfg.penPx; out.waterfall = 1 - smooth(SC.waterfall[0] * P0, SC.waterfall[1] * P0, d); }   /* 폭포: 가까우면 크게, 멀어지면 작게·안 들림 */
+        if (T.credit > 0) for (const k in out) out[k] *= 1 - 0.5 * T.credit; }
+      return out;
+    }
+    if (!IT || !S.islands || !S.islands[0]) { out.sea = 1; return out; }
+    const inl = inlandDist(p.x, p.y);   /* 해안선에서 안쪽(+)·바다 쪽(−) 거리 */
+    out.sea = 1 - smooth(SC.seaInland[0], SC.seaInland[1], inl);   /* 파도(빙하 바다): 바다에 있을 땐 늘, 땅 안쪽으로 들어가면 사라짐 */
+    out.coast = 1 - smooth(SC.coast[0], SC.coast[1], Math.abs(inl));   /* 해안: 바닷가 바위·해안선 근처에서 커짐 */
+    out.forest = smooth(SC.forestIn[0], SC.forestIn[1], inl);   /* 숲속: 바다 다음 육지 안쪽(구덩이 전까지) */
+    if (S.bur && (S.bur.phase === 'pop' || S.bur.phase === 'story')) out.forest *= 0.3;
+    return out;
+  }
+
   // ── 루프: 60Hz 고정 단계 + 프레임 저하 시 입자 수 줄이기 ──────
   let last = performance.now(), acc = 0, frameAvg = 1 / 60, qBad = 0, qGood = 0;
   S.quality = 1;
@@ -5834,6 +5904,7 @@
     catch (err) { acc = 0; if (!S.loopErr || S.loopErr !== String(err)) { S.loopErr = String(err); console.error('step', err); } }
     if (n === 6) acc = 0;
     const pf1 = PF ? performance.now() : 0;
+    try { SND.update(soundMix()); } catch (_) {}
     try { draw(real); }
     catch (err) { try { ctx.restore(); } catch (_) {} ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (!S.drawErr || S.drawErr !== String(err)) { S.drawErr = String(err); console.error('draw', err); } }
     if (PF) { PF.end(performance.now() - pf0, pf1 - pf0); S.qTier = 0; S.quality = 1; }   // 측정 중엔 자동 품질 조정 고정 (같은 조건 비교)
@@ -5869,5 +5940,5 @@
     if (key === 'cave') { const go = () => { if (storyArt('cave')) stEnterCave(T); else setTimeout(go, 50); }; go(); }
     if (key === 'island') { stEnterIsland(T); }
   }
-  window.__game = { artDiag, debugStory, stPathAt, peachScreen: () => { const T = S.story; return [stX(T, T.peach.x), stY(T, T.peach.y)]; }, faScreen: (X, Y) => faScreen(X, Y), reliefOff: 1, drawPenguinFigure, penguinView, surfaceAt, get sim() { return sim; }, drawFrame: () => draw(1 / 60), step, keys, STEP, penScale, floeTopAt, terrainHeightAt, depthAt, S, C, cam, layout, pointers, project, reset, screenDirToWorld, lum, activeFloes, jumpMaxDist };
+  window.__game = { artDiag, debugStory, stPathAt, SND, soundMix, peachScreen: () => { const T = S.story; return [stX(T, T.peach.x), stY(T, T.peach.y)]; }, faScreen: (X, Y) => faScreen(X, Y), reliefOff: 1, drawPenguinFigure, penguinView, surfaceAt, get sim() { return sim; }, drawFrame: () => draw(1 / 60), step, keys, STEP, penScale, floeTopAt, terrainHeightAt, depthAt, S, C, cam, layout, pointers, project, reset, screenDirToWorld, lum, activeFloes, jumpMaxDist };
 })();
