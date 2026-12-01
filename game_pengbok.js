@@ -5407,6 +5407,9 @@
       const q2 = stPathAt(I.path, T.s); T.x = q2.x; T.y = q2.y; T.rot = T.sliding ? Math.atan2(q2.ty, q2.tx) * 0 : 0;
       if (Math.abs(T.v) > 1) stFace(T, q2.tx * Math.sign(T.v)); else if (Math.abs(mx) > 0.1) stFace(T, mx);
       if (T.bellyT > 0) T.bellyT -= dt; S.bur.pose = T.sliding || T.bellyT > 0 ? 7 : null; p.vx = Math.abs(T.v) * penH() / I.penPx; p.vy = 0;
+      if (jump && T.hopH == null && !T.tob) { T.hopH = 0; T.hopV = pxw(T, P.jumpVelocity); p.jumpV0 = 1; buzz(8); log('islandJump'); }   /* 땅에서 점프 (바다 땅과 같은 높이·중력): 길을 따라 걷는 채로 폴짝 */
+      if (T.hopH != null) { T.hopV -= pxw(T, P.gravity) * dt; T.hopH += T.hopV * dt; p.air = true; p.vz = T.hopV / stK(T); S.bur.pose = null; T.sliding = false;
+        if (T.hopH <= 0 && T.hopV < 0) { T.hopH = null; p.air = false; p.vz = 0; p.landAt = S.time; buzz(6); } else T.lift = (T.lift || 0) + T.hopH; }
       if (T.s === 0 && mx > 0.3) { T.phase = 'swim'; T.x = I.shore + 2; T.vx = pxw(T, 0.5); stWade(T, T.x); }   // 물가에서 바다 쪽으로 가면 다시 헤엄
       if (T.s >= I.path.len - 2) { T.phase = 'finale'; T.t = 0; T.finSc = null; T.cam0 = [T.cx, T.cy]; p.vx = 0; S.bur.pose = null; log('storyArrive'); }
     } else if (T.phase === 'peach') {   // (터치한 뒤) 먹음 → 변신(임시: 빛나며 살짝 커짐)
