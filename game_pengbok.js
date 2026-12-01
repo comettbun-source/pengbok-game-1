@@ -5544,10 +5544,10 @@
       gr.addColorStop(0, `rgba(40,30,60,${STY.float.shadow * k})`); gr.addColorStop(1, 'rgba(40,30,60,0)'); ctx.save(); ctx.translate(px, gy); ctx.scale(1, 0.28); ctx.translate(-px, -gy); ctx.fillStyle = gr; ctx.fillRect(px - rx, gy - rx, rx * 2, rx * 2); ctx.restore(); }
     if (T.glow > 0.01) { const r = u * (1.1 + 0.4 * T.glow), gr = ctx.createRadialGradient(px, py - u * 0.5, 0, px, py - u * 0.5, r); gr.addColorStop(0, `rgba(255,230,240,${0.5 * T.glow})`); gr.addColorStop(1, 'rgba(255,230,240,0)'); ctx.fillStyle = gr; ctx.fillRect(px - r, py - u * 0.5 - r, r * 2, r * 2); }
     if (waterY == null) { ctx.globalAlpha = alpha ?? 1; ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.globalAlpha = 1; return; }
-    const ys = stY(T, waterY), rw = u * 0.62, bl = u * 0.13;   // 둥근 수면선: 몸 둘레로 앞쪽이 아래로 둥글게 (바다처럼)
+    const WLp = T.peachForm && STY.peachArt.waterline, ys = stY(T, waterY), rw = u * (WLp ? WLp.rw : 0.62), bl = u * (WLp ? WLp.bl : 0.13);   /* 변신 펭귄: 사용자 그림(IMG_6633)처럼 몸 아래쪽을 길게 가로지르는 완만한 수면선 */   // 둥근 수면선: 몸 둘레로 앞쪽이 아래로 둥글게 (바다처럼)
     const arc = (g, below) => { g.beginPath(); g.moveTo(-10, ys); g.lineTo(px - rw, ys); g.ellipse(px, ys, rw, bl, 0, Math.PI, 0, true); g.lineTo(W + 10, ys); if (below) { g.lineTo(W + 10, H + 10); g.lineTo(-10, H + 10); } else { g.lineTo(W + 10, -10); g.lineTo(-10, -10); } g.closePath(); };
     { const RA = STY.water.reflect ?? 0.22, rh = u * 0.9, NB = 8;   /* 수면에 비친 모습 (바다처럼): 몸보다 먼저, 둥근 수면선 아래에만 그려서 몸을 뚫고 비치지 않게 · 아래로 갈수록 옅게 */
-      for (let i = 0; i < NB; i++) { const y0 = ys + rh * i / NB, y1 = ys + rh * (i + 1) / NB; ctx.save(); arc(ctx, true); ctx.clip(); ctx.beginPath(); ctx.rect(-10, y0, W + 20, y1 - y0 + 0.5); ctx.clip(); ctx.translate(0, 2 * ys); ctx.scale(1, -1); ctx.globalAlpha = RA * (1 - i / NB); ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.restore(); }
+      for (let i = 0; i < NB; i++) { const y0 = Math.round((ys + rh * i / NB) * DPR) / DPR, y1 = Math.round((ys + rh * (i + 1) / NB) * DPR) / DPR; ctx.save(); arc(ctx, true); ctx.clip(); ctx.beginPath(); ctx.rect(-10, i ? y0 : y0 - u, W + 20, y1 - (i ? y0 : y0 - u)); ctx.clip();   /* 띠 경계를 장치 픽셀에 맞춰 겹치거나 벌어지지 않게 (가로 줄 안 보이게) */ ctx.translate(0, 2 * ys); ctx.scale(1, -1); ctx.globalAlpha = RA * (1 - i / NB); ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.restore(); }
       ctx.globalAlpha = 1; }
     ctx.save(); arc(ctx, false); ctx.clip(); ctx.drawImage(cavePenCv, 0, 0, pw, pw, ox, oy, cw, cw); ctx.restore();
     /* 바다처럼: 물속 몸은 안 보이고(깊은 물), 몸 둘레 물 고리 없음 (swimRingAlpha 0) */
