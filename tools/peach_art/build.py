@@ -8,6 +8,7 @@ Image.MAX_IMAGE_PIXELS = None
 OLD = ''.join(map(chr, [103, 114, 105, 115]))
 NAMES = ['fall0', 'fall1', 'fall2', 'back2', 'back1', 'walkA', 'walkB', 'walkC', 'jump', 'half1', 'half4', 'slide1', 'slide4']   # 메모 순서: 떨어짐 3컷 · 뒤②① · 걷기 ①⑤/②④⑥/③⑦ · 점프 1단계 · 반측 걷기 ①④ · 슬라이딩 ①④
 SCALE, PAD = 0.6, 6
+SKIP = {'half1', 'half4'}   # 반측 걷기 컷은 쓰지 않음 (그림에 싣지 않음)
 im = Image.open('assets/penguin/source_peach.png').convert('RGBA'); A = np.array(im); m = A[..., 3] > 24
 lab, n = ndi.label(ndi.binary_dilation(m, iterations=18)); boxes = []
 for i, sl in enumerate(ndi.find_objects(lab)):
@@ -16,6 +17,7 @@ for i, sl in enumerate(ndi.find_objects(lab)):
     ys, xs = np.nonzero(sub); boxes.append((sl[1].start + xs.min(), sl[0].start + ys.min(), sl[1].start + xs.max() + 1, sl[0].start + ys.max() + 1, sl[1].start + xs.mean()))
 boxes.sort(key=lambda b: (b[1] > 1900, b[0])); assert len(boxes) == len(NAMES), len(boxes)
 unit = boxes[NAMES.index('walkB')][3] - boxes[NAMES.index('walkB')][1]
+keep = [i for i, nm in enumerate(NAMES) if nm not in SKIP]; NAMES = [NAMES[i] for i in keep]; boxes = [boxes[i] for i in keep]
 crops = [im.crop((b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD)) for b in boxes]
 crops = [c.resize((round(c.width * SCALE), round(c.height * SCALE)), Image.LANCZOS) for c in crops]
 W = 2040; x = y = rowh = 0; pos = []

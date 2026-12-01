@@ -5713,7 +5713,7 @@
       const rr = Math.max(2.5, q.r * I.penPx * sc * (0.4 + 1.0 * Math.min(1.4, tw))); const aa = a * TR.alpha; ctx.globalAlpha = Math.min(1, aa); ctx.drawImage(spr, x - rr, y - rr, rr * 2, rr * 2); if (aa > 1) { ctx.globalAlpha = Math.min(1, aa - 1); ctx.drawImage(spr, x - rr, y - rr, rr * 2, rr * 2); } }   // 반짝일 때만 십자 빛이 살짝 커짐
     ctx.restore(); ctx.globalAlpha = 1;
   }
-  /* ── 새 그림 컷 (peach_art.js, 사용자 메모 IMG_6590): 굴에 떨어질 때 데굴데굴 3컷 · 변신 뒤 걷기(①⑤→②④⑥→③⑦→②…)·뒤①②·점프 1단계·반측 걷기 ①④·슬라이딩 ①④ ── */
+  /* ── 새 그림 컷 (peach_art.js, 사용자 메모 IMG_6590): 굴에 떨어질 때 데굴데굴 3컷 · 변신 뒤 걷기(①⑤→②④⑥→③⑦→②…)·뒤①②·점프 1단계·슬라이딩 ①④ (반측 걷기 컷은 쓰지 않음) ── */
   let peachArtImg = null;
   function stPeachFrame(T) {
     const PA2 = window.PEACH_ART, PC = STY.peachArt; if (!PA2 || !PC) return null;
@@ -5728,7 +5728,6 @@
       if (!mv) return F('walkB');   /* 가만히: 옆모습으로 서 있음 */
       const q = stPathAt(I.path, T.s), up = q.ty * Math.sign(T.v), st = Math.floor(T.s / (I.penPx * PC.stride));
       if (up < -PC.steep) return F(st % 2 ? 'back2' : 'back1');   /* 가파른 오르막: 뒷모습 */
-      if (PC.half && up > PC.steep) return F(st % 2 ? 'half4' : 'half1');   /* (반측 걷기 컷은 지금은 쓰지 않음: half 를 켜면 가파른 내리막에서 사용) */
       return F(['walkA', 'walkB', 'walkC', 'walkB'][((st % 4) + 4) % 4]); }
     return F('walkB');
   }
