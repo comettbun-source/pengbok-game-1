@@ -5139,7 +5139,7 @@
     let st = stImgs[key];
     if (!st) { st = stImgs[key] = { ready: false };
       Promise.all(A.tiles.map((t, i) => loadArtPart('story-' + key + i, t.img, 1))).then((bms) => {
-        st.tiles = A.tiles.map((t, i) => (t.k != null ? { x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1, ox: t.ox, oy: t.oy, k: t.k, img: bms[i] } : { x0: t.x0 / A.k, y0: t.y0 / A.k, x1: t.x1 / A.k, y1: t.y1 / A.k, ox: t.px / A.k, oy: t.py / A.k, k: A.k, img: bms[i] }));   /* ox, oy = 그 타일 그림의 왼쪽 위 (그림 좌표) · k = 저장 배율 (타일마다 다를 수 있음) */ st.k = A.k; st.w = A.w; st.h = A.h; st.x0 = A.x0 || 0; st.ready = true;
+        st.tiles = A.tiles.map((t, i) => (t.k != null ? { x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1, ox: t.ox, oy: t.oy, k: t.k, img: bms[i] } : { x0: t.x0 / A.k, y0: t.y0 / A.k, x1: t.x1 / A.k, y1: t.y1 / A.k, ox: t.px / A.k, oy: t.py / A.k, k: A.k, img: bms[i] }));   /* ox, oy = 그 타일 그림의 왼쪽 위 (그림 좌표) · k = 저장 배율 (타일마다 다를 수 있음) */ st.k = A.k; st.w = A.w; st.y0 = A.y0 || 0; st.h = A.h + st.y0; st.fullH = A.h; st.x0 = A.x0 || 0; st.ready = true;   /* h = 그림 아래 끝 좌표 (위로 넓힌 그림은 y0 < 0, 전체 높이는 fullH) */
       }, (e) => { st.err = e.message; artNote(e.message); }); }
     return st.ready ? st : null;
   }
@@ -5163,22 +5163,24 @@
   function stCam(T, tx, ty, snap, dt) {   // 그림 밖이 보이지 않게 맞춘 카메라 (anchor 위치에 tx,ty)
     const A = T.art, sc = T.sc, ax = W * STY.camera.anchor[0], ay = H * STY.camera.anchor[1], vw = W / sc, vh = H / sc;
     const X0 = A.x0 || 0, X1 = X0 + A.w;   // (넓힌 그림: 왼쪽 끝이 음수)
-    let l = tx - ax / sc, tp = ty - ay / sc; l = vw >= A.w ? X0 + (A.w - vw) / 2 : clamp(l, X0, X1 - vw); tp = vh >= A.h ? (A.h - vh) / 2 : clamp(tp, 0, A.h - vh);
+    const WT0 = T.cfg.white, minTop = T.phase === 'finale' && WT0 && WT0.topX != null && vw <= X1 - WT0.topX + 0.5 ? (A.y0 || 0) : 0;   /* 위로 넓힌 하늘은 마지막 장면에서만 (화면이 그 폭 안에 들어갈 때) */
+    let l = tx - ax / sc, tp = ty - ay / sc; l = vw >= A.w ? X0 + (A.w - vw) / 2 : clamp(l, X0, X1 - vw); tp = vh >= A.h - minTop ? minTop + (A.h - minTop - vh) / 2 : clamp(tp, minTop, A.h - vh);
     if (T.cfg.white) l = Math.max(l, Math.min(stWhiteL(T, tp), X1 - vw));   // 왼쪽 화이트(그림 없는 곳)가 화면에 안 들어오게: 이 높이에서 볼 수 있는 가장 왼쪽
     const cx = l + ax / sc, cy = tp + ay / sc; if (snap) { T.cx = cx; T.cy = cy; } else { const k = ease(STY.camera.follow, dt); T.cx += (cx - T.cx) * k; T.cy += (cy - T.cy) * k; }
-    if (vw < A.w) T.cx = clamp(T.cx, X0 + ax / sc, X1 - vw + ax / sc); if (vh < A.h) T.cy = clamp(T.cy, ay / sc, A.h - vh + ay / sc);
+    if (vw < A.w) T.cx = clamp(T.cx, X0 + ax / sc, X1 - vw + ax / sc); if (vh < A.h - minTop) T.cy = clamp(T.cy, minTop + ay / sc, A.h - vh + ay / sc);
     if (T.cfg.white) T.cx = Math.max(T.cx, Math.min(stWhiteL(T, T.cy - ay / sc), X1 - vw) + ax / sc);   // 확대가 바뀌는 동안에도 그림 밖이 보이지 않게
   }
   function stWhiteL(T, top) {   // 화면 위쪽이 top 일 때 화이트가 안 보이는 가장 왼쪽 x (경계선을 오른쪽부터 누적 최대로 만들어 단조롭게)
     const WT = T.cfg.white; if (!WT.mono) { const P2 = WT.pts, m = []; let mx = -Infinity; for (let i = P2.length - 1; i >= 0; i--) { mx = Math.max(mx, P2[i][1] + (WT.margin || 0)); m[i] = [P2[i][0], mx]; } WT.mono = m; }
+    if (top < -1 && WT.topX != null) return WT.topX;   /* 위로 넓힌 하늘: 왼쪽 위는 화이트라 이 x 부터만 */
     const M = WT.mono; if (top >= M[0][1]) return -Infinity; for (let i = 1; i < M.length; i++) if (M[i][1] <= top) { const a = M[i - 1], b = M[i]; return lerp(a[0], b[0], clamp((a[1] - top) / Math.max(1e-6, a[1] - b[1]), 0, 1)); }
     return M[M.length - 1][0] + 1;
   }
   function stLumAt(T, x, y) {   // 그림 판 (x, y) 둘레 밝기 0~1 (그림마다 한 번 64px 폭으로 줄여 읽어 둠)
     const A = T.art; if (!A) return null;
-    if (!A.lum) { A.lum = 'x'; try { const w = 64, h = Math.max(1, Math.round(64 * A.h / A.w)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); stArtBlit(g, T, A.x0 || 0, 0, (A.x0 || 0) + A.w, A.h, 0, 0, w / A.w);
+    if (!A.lum) { A.lum = 'x'; try { const FH = A.fullH || A.h, w = 64, h = Math.max(1, Math.round(64 * FH / A.w)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); stArtBlit(g, T, A.x0 || 0, A.y0 || 0, (A.x0 || 0) + A.w, A.h, 0, 0, w / A.w);
       const d = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255; A.lum = { w, h, L }; } catch (_) { A.lum = null; } }
-    const M = A.lum; if (!M || M === 'x') return null; const i = clamp(Math.floor((x - (A.x0 || 0)) / A.w * M.w), 0, M.w - 1), j = clamp(Math.floor(y / A.h * M.h), 0, M.h - 1); return M.L[j * M.w + i];
+    const M = A.lum; if (!M || M === 'x') return null; const i = clamp(Math.floor((x - (A.x0 || 0)) / A.w * M.w), 0, M.w - 1), j = clamp(Math.floor((y - (A.y0 || 0)) / (A.fullH || A.h) * M.h), 0, M.h - 1); return M.L[j * M.w + i];
   }
   const stX = (T, x) => W * STY.camera.anchor[0] + (x - T.cx) * T.sc, stY = (T, y) => H * STY.camera.anchor[1] + (y - T.cy) * T.sc;
   // ── 물보라·입수: 바다 코드(splashDrops · setMode 입수 · waterMist)를 그대로 옮김. 바다의 수평면(x, 앞뒤 d)과 높이 z(월드)를 옆모습 그림 위로 (앞뒤는 seaFlat 만큼 납작) ──
@@ -5406,7 +5408,7 @@
       if (Math.abs(T.v) > 1) stFace(T, q2.tx * Math.sign(T.v)); else if (Math.abs(mx) > 0.1) stFace(T, mx);
       if (T.bellyT > 0) T.bellyT -= dt; S.bur.pose = T.sliding || T.bellyT > 0 ? 7 : null; p.vx = Math.abs(T.v) * penH() / I.penPx; p.vy = 0;
       if (T.s === 0 && mx > 0.3) { T.phase = 'swim'; T.x = I.shore + 2; T.vx = pxw(T, 0.5); stWade(T, T.x); }   // 물가에서 바다 쪽으로 가면 다시 헤엄
-      if (T.s >= I.path.len - 2) { T.phase = 'finale'; T.t = 0; T.cam0 = [T.cx, T.cy]; p.vx = 0; S.bur.pose = null; log('storyArrive'); }
+      if (T.s >= I.path.len - 2) { T.phase = 'finale'; T.t = 0; T.finSc = null; T.cam0 = [T.cx, T.cy]; p.vx = 0; S.bur.pose = null; log('storyArrive'); }
     } else if (T.phase === 'peach') {   // (터치한 뒤) 먹음 → 변신(임시: 빛나며 살짝 커짐)
       const K = I.peach, P1 = T.peach, t1 = 0, t2 = t1 + K.eat, t3 = t2 + K.change;
       if (T.t < t1) { const k = T.t / t1; P1.x = lerp(K.from[0], P1.gx, k); P1.y = lerp(K.from[1], P1.gy - I.penPx * 0.08, k * k) - Math.sin(Math.PI * k) * I.penPx * 0.1; P1.rot = k * 2.5; }
@@ -5416,7 +5418,10 @@
       else { T.peach = null; T.peachDone = true; T.glow = 0; T.phase = 'walk'; log('transform'); }
     } else if (T.phase === 'finale') {   // 도착: 카메라가 천천히 위로 올라가 꼭대기에서 멈춤 → 크레딧
       const F = I.finale, k = clamp(T.t / F.time, 0, 1), e = k * k * (3 - 2 * k); p.vx = 0;
-      const sv = T.cam0; stCam(T, lerp(T.x, F.lookAt[0], e), lerp(T.y - I.penPx * 0.6, F.lookAt[1], e), true);
+      { const A = T.art, WT = I.white, X1 = (A.x0 || 0) + A.w, up = WT && WT.topX != null, ex = smooth(0, F.xBy ?? 0.42, k); if (T.finSc == null) T.finSc = T.sc;
+        const scEnd = up ? Math.max(T.finSc, W / (X1 - WT.topX - 2)) : T.finSc, sc = T.sc = lerp(T.finSc, scEnd, ex), scE = scEnd, ax = W * STY.camera.anchor[0] / scE, ay = H * STY.camera.anchor[1] / scE, vw = W / scE;   /* 위로 넓힌 하늘 끝까지 (화이트가 안 보이는 한 가장 위). 화면이 하늘 폭보다 넓으면 그 폭에 맞게 살짝 다가가며 올라감 */
+        const endCy = (up ? (A.y0 || 0) + (F.topPad || 0) : 0) + ay, endCx = clamp(F.lookAt[0], (up ? WT.topX : 0) + ax, X1 - vw + ax), dummy0 = 0;   /* 가로(와 크기)를 먼저 맞추고 위로 (올라가는 중에 왼쪽 화이트가 걸리지 않게) */
+        stCam(T, lerp(T.cam0[0], endCx, ex), lerp(T.cam0[1], endCy, e), true); }
       T.credit = F.titleIn ? smooth(F.titleIn[0], F.titleIn[1], k) : clamp((T.t - F.time - F.credits) / 1.5, 0, 1);   /* 카메라가 위로 올라가는 동안 제목이 서서히 나타남 */ stFx(T, dt, wy); return;
     }
     if (T.peach && !T.peachDone && T.phase !== 'peach') { const P1 = T.peach, K = I.peach; P1.t += dt;   // 복숭아: 떨어져 통통 → 반짝이며 기다림 → 터치하면 먹음
@@ -5562,7 +5567,7 @@
       const px = clamp(lerp(nx, W / 2, e), W - (A.w - hx) * Sc, hx * Sc), py = clamp(lerp(ny, H * 0.5, e), H - (A.h - hy) * Sc, hy * Sc);   // 그림 밖이 보이지 않게
       ctx.fillStyle = '#0a0a1c'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingEnabled = true;
       for (const t of A.tiles) ctx.drawImage(t.img, px + (t.ox - hx) * Sc, py + (t.oy - hy) * Sc, t.img.width / t.k * Sc, t.img.height / t.k * Sc);
-      { const r = Math.max(W, H) * (0.12 + 0.9 * k * k), gr = ctx.createRadialGradient(px, py, 0, px, py, r), ga = FL.glow * k * k; gr.addColorStop(0, `rgba(120,200,255,${ga})`); gr.addColorStop(0.5, `rgba(60,120,235,${ga * 0.55})`); gr.addColorStop(1, 'rgba(40,80,200,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }   // 가까워질수록 푸른 빛이 번져 동굴로 이어짐
+      { const r = Math.max(W, H) * (0.12 + 0.9 * k * k), gr = ctx.createRadialGradient(px, py, 0, px, py, r), ga = FL.glow * k * k; const gc = FL.glowColor || [[120, 200, 255], [60, 120, 235]]; gr.addColorStop(0, `rgba(${gc[0].join(',')},${ga})`); gr.addColorStop(0.5, `rgba(${gc[1].join(',')},${ga * 0.55})`); gr.addColorStop(1, `rgba(${gc[1].join(',')},0)`); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }   // 가까워질수록 푸른 빛이 번져 동굴로 이어짐
       { const PF = FL.pen, ks = Math.pow(k, PF.ease), ax = W * STY.camera.anchor[0], ay = H * STY.camera.anchor[1], sx = lerp(W * PF.from[0], px, ks), sy = lerp(H * PF.from[1], py, ks);   // 펭귄: 빙글 돌며 작아져 빛 속으로
         T.grow = lerp(PF.size[0], PF.size[1], ks); T.sc = 1; T.cx = 0; T.cy = 0; T.x = sx - ax; T.y = sy - ay + T.u * T.grow * 0.45; T.rot = T.t * PF.spin; S.bur.pose = 6; stDrawPen(T, null, (1 - smooth(0.82, 1, k)) * smooth(0, 0.08, k)); }
       stDrawSnap(T); return;
@@ -5694,7 +5699,7 @@
     const spr = glintSpr(), tt = S.time, sc = T.sc, s0 = T.phase === 'walk' || T.phase === 'finale' ? T.s : 0; ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const q of I.trailPts) { const x = stX(T, q.x), y = stY(T, q.y); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
       const tw = Math.pow(Math.max(0, Math.sin(tt * q.sp + q.ph)), TR.sharp ?? 6), a = T.trailK * smooth(-TR.behind, TR.behind * 0.3, q.s - s0) * (TR.base + (1 - TR.base) * tw); if (a < 0.02) continue;   // 깜빡이며 반짝 · 지나온 곳은 사라짐
-      const rr = Math.max(2.5, q.r * I.penPx * sc * (0.55 + 0.6 * tw)); ctx.globalAlpha = Math.min(1, a * TR.alpha); ctx.drawImage(spr, x - rr, y - rr, rr * 2, rr * 2); }   // 반짝일 때만 십자 빛이 살짝 커짐
+      const rr = Math.max(2.5, q.r * I.penPx * sc * (0.55 + 0.6 * tw)); const aa = a * TR.alpha; ctx.globalAlpha = Math.min(1, aa); ctx.drawImage(spr, x - rr, y - rr, rr * 2, rr * 2); if (aa > 1) { ctx.globalAlpha = Math.min(1, aa - 1); ctx.drawImage(spr, x - rr, y - rr, rr * 2, rr * 2); } }   // 반짝일 때만 십자 빛이 살짝 커짐
     ctx.restore(); ctx.globalAlpha = 1;
   }
   function stGuideGoal(T) {   // 파란 반딧불이가 안내하는 곳: 동굴 물 위 → 해저 굴 입구, 물속 → 굴 안, 섬 물속 → 수면
