@@ -454,7 +454,7 @@
     rig.f = K.focal * H;
     rig.cy0 = K.horizonY * H + rig.f * Math.tan(deg(K.pitchDeg));       // 주점은 기본 pitch 기준으로 고정
     // 펭귄 발이 penguinScreenY, 키가 penguinScreenH 가 되도록 카메라 거리·높이 계산
-    const sH = Math.max(K.penguinScreenH / (K.viewHeight || 1), K.penguinMinScreenH || 0);   // 시야를 넓혀도 펭귄은 최소 크기 유지
+    const sH = Math.max(K.penguinScreenH / (K.viewHeight || 1), K.penguinMinScreenH || 0, Math.min(0.24, (K.penguinMinPx || 0) / Math.max(1, H)));   // 시야를 넓혀도 펭귄은 최소 크기 유지
     const D = rig.f * penH() * cp / (sH * H);
     // 위에서 내려다볼수록 펭귄이 화면 중앙 쪽으로
     const lift = smooth(deg(K.pitchDeg), deg(K.pitchMaxDeg), phi);
@@ -5169,7 +5169,7 @@
   }
   function storyGo(fn) { const T = S.story; stSnap(); T.snapA = 1; fn(); T.fade = 0; }   // 지금 화면을 떠 두고 다음 장면으로 → 떠 둔 화면이 서서히 사라짐 (검은 화면 없이)
   function storyScene(T, key) { T.scene = key; T.cfg = STY[key]; T.art = storyArt(key); T.t = 0; T.drops.length = 0; T.rips.length = 0; T.sd = []; T.ss = []; T.dv = null; T.bubbles.length = 0; if (STY.penScreen && T.cfg.viewH) T.cfg.penPx = STY.penScreen * T.cfg.viewH;   /* 펭귄 화면 크기는 모든 장면에서 같게 (그림 속 펭귄 키 = 화면 비율 × 보이는 그림 높이) */
-    T.sc = T.cfg.viewH ? H / T.cfg.viewH : T.u / T.cfg.penPx; T.su = T.cfg.penPx * T.sc; }   // viewH: 화면 높이에 보이는 그림 높이(px) → 배경이 넓게, 펭귄은 그림 속 비율 그대로
+    T.sc = T.cfg.viewH ? Math.max(H / T.cfg.viewH, T.cfg.maxViewW ? W / T.cfg.maxViewW : 0, Math.min(0.24 * H, STY.minPenPx || 0) / T.cfg.penPx) : T.u / T.cfg.penPx;   /* 작은·가로로 긴 화면: 펭귄 최소 크기 · 보이는 그림 폭 상한만큼 다가감 */ T.su = T.cfg.penPx * T.sc; }   // viewH: 화면 높이에 보이는 그림 높이(px) → 배경이 넓게, 펭귄은 그림 속 비율 그대로
   function stCam(T, tx, ty, snap, dt) {   // 그림 밖이 보이지 않게 맞춘 카메라 (anchor 위치에 tx,ty)
     const A = T.art, sc = T.sc, ax = W * STY.camera.anchor[0], ay = H * STY.camera.anchor[1], vw = W / sc, vh = H / sc;
     const X0 = A.x0 || 0, X1 = X0 + A.w;   // (넓힌 그림: 왼쪽 끝이 음수)
@@ -5865,21 +5865,34 @@
       if (!ready) return; const t = ac.currentTime, V = SC.vol;
       for (const k of LOOPS) { const L = loops[k]; if (!L) continue; const v = clamp((target[k] || 0), 0, 1) * (V[k] ?? 1); if (Math.abs(v - L.v) > 0.002) { L.v = v; L.g.gain.setTargetAtTime(v, t, SC.fade / 3); } }
     }
+    let sl = null;
+    function slide(kind, vol = 1) {   // 슬라이딩 '쓱': 미끄러지는 동안 이어서(끝나기 전에 다음 쓱), 멈추면 금방 잦아듦. kind: 'ice'|'forest'|'sand'|'sea'|null
+      if (!ready) return; const t = ac.currentTime, Q = SC.slide; if (!Q) return;
+      if (sl && sl.kind !== kind) { sl.g.gain.setTargetAtTime(0, t, 0.09); try { sl.src.stop(t + 0.6); } catch (_) {} sl = null; }
+      if (!kind) return; const b = buf['slide_' + kind]; if (!b) return; const v = clamp(vol, 0, 1) * (Q[kind] ?? 1);
+      if (!sl || t >= sl.next) { const src = ac.createBufferSource(), g = ac.createGain(), r = lerp(Q.rate[0], Q.rate[1], Math.random()); src.buffer = b; src.playbackRate.value = r; g.gain.value = v; src.connect(g); g.connect(master); src.start(); sl = { kind, src, g, next: t + b.duration / r * Q.repeat }; plays++; S.sndLast = 'slide_' + kind; }
+      else sl.g.gain.setTargetAtTime(v, t, 0.12);
+    }
     let plays = 0; const play0 = play; play = (...a) => { plays++; S.sndLast = Array.isArray(a[0]) ? a[0][0] : a[0]; return play0(...a); };
-    return { play: (...a) => play(...a), step, splash, update, get state() { return ac ? ac.state : 'none'; }, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : null) };
+    return { play: (...a) => play(...a), step, splash, update, slide, get sliding() { return sl ? sl.kind : null; }, get state() { return ac ? ac.state : 'none'; }, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : null) };
   })();
   function soundMix() {   // 지금 장소에 맞는 배경 소리 크기 (멀어지면 줄고 가까워지면 커짐)
     const SC = C.SOUND, out = {}; if (!SC) return out; const T = S.story, p = S.p;
     if (T) {
       if (T.scene === 'fall') return out;   /* 구덩이 떨어지는 동안은 떨어지는 소리만 */
+      { const Q = SC.slide, pp = T.cfg && T.cfg.penPx; if (Q && pp) {   /* 슬라이딩: 땅 = 숲(동굴 얼음 턱 = 빙하), 물 가르기 = 바다 */
+          if (T.tob && (T.phase === 'walk' || T.phase === 'ledge' || T.phase === 'rock')) out._slide = [T.scene === 'cave' ? 'ice' : 'forest', smooth(Q.speed[0], Q.speed[1], Math.abs(T.v || 0) / (pp * 2.6))];
+          else if (T.dashOn && T.phase === 'swim') out._slide = ['sea', smooth(Q.speed[0], Q.speed[1], Math.abs(T.vx || 0) / (pp * 2.2))]; } }
       const wet = T.phase === 'under' || T.phase === 'rise' || T.phase === 'hole';
       if (T.scene === 'cave') { if (wet) out.dive = 1; else out.cave = 1; }   /* 동굴: 물 위·헤엄 = 동굴 소리, 잠수하면 잠수 소리 */
-      if (T.scene === 'island' && T.cfg) { if (wet) { out.dive = 1; out.lake = 0.25; } else out.lake = 1;
+      if (T.scene === 'island' && T.cfg) { if (wet) { const LU = SC.lakeUnder || [0.05, 0.3, 0.85], dk = clamp((T.y - T.cfg.water) / Math.max(1, T.art.h - T.cfg.water), 0, 1); out.dive = 1; out.lake = LU[1] * (1 - smooth(LU[0], LU[2], dk)); }   /* 잠수 중: 가장 깊은 곳은 새소리 안 들림 → 올라올수록 살짝 → 물 밖은 또렷 */ else out.lake = 1;
         const FC = T.cfg.falls; if (FC && !wet) { let d = Infinity; for (const F of FC.list) { const ax = F.top[0], ay = F.top[1], bx = F.bot[0], by = F.bot[1], dx = bx - ax, dy = by - ay, u = clamp(((T.x - ax) * dx + (T.y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); d = Math.min(d, Math.hypot(ax + dx * u - T.x, ay + dy * u - T.y)); }
           const P0 = T.cfg.penPx; out.waterfall = 1 - smooth(SC.waterfall[0] * P0, SC.waterfall[1] * P0, d); }   /* 폭포: 가까우면 크게, 멀어지면 작게·안 들림 */
         if (T.credit > 0) for (const k in out) out[k] *= 1 - 0.5 * T.credit; }
       return out;
     }
+    { const Q = SC.slide; if (Q && p.sliding && !p.air) { const sp = Math.hypot(p.vx, p.vy), k = p.mode === 'floe' ? 'ice' : p.mode === 'water' ? 'sea' : (IT && inlandDist(p.x, p.y) < IT.zones[0].to ? 'sand' : 'forest');
+        out._slide = [k, smooth(Q.speed[0], Q.speed[1], sp / (p.mode === 'island' ? 2.6 : 3.2))]; } }   /* 슬라이딩: 빙하 위 · 해안 모래 · 숲 · 물 가르기 */
     if (!IT || !S.islands || !S.islands[0]) { out.sea = 1; return out; }
     const inl = inlandDist(p.x, p.y);   /* 해안선에서 안쪽(+)·바다 쪽(−) 거리 */
     out.sea = 1 - smooth(SC.seaInland[0], SC.seaInland[1], inl);   /* 파도(빙하 바다): 바다에 있을 땐 늘, 땅 안쪽으로 들어가면 사라짐 */
@@ -5911,7 +5924,7 @@
     catch (err) { acc = 0; if (!S.loopErr || S.loopErr !== String(err)) { S.loopErr = String(err); console.error('step', err); } }
     if (n === 6) acc = 0;
     const pf1 = PF ? performance.now() : 0;
-    try { SND.update(soundMix()); } catch (_) {}
+    try { const mx = soundMix(), sd = mx._slide; SND.update(mx); if (sd && sd[1] > 0.02) SND.slide(sd[0], sd[1]); else SND.slide(null); } catch (_) {}
     try { draw(real); }
     catch (err) { try { ctx.restore(); } catch (_) {} ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (!S.drawErr || S.drawErr !== String(err)) { S.drawErr = String(err); console.error('draw', err); } }
     if (PF) { PF.end(performance.now() - pf0, pf1 - pf0); S.qTier = 0; S.quality = 1; }   // 측정 중엔 자동 품질 조정 고정 (같은 조건 비교)

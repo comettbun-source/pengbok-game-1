@@ -1,5 +1,6 @@
 # 사운드 (assets/sound/src/*.mp3, 사용자 녹음) → 다듬기(앞 무음 자르기·발소리 한 걸음씩 나누기·끝 페이드) → sound_art.js
 # 원본 이름(압축 파일로 확인): ice_steps=빙하 발소리 · forest_steps=숲 발소리 · sand_steps=모래발소리 · splash=풍덩 (작은풍덩은 같은 소리를 작게) · pit_fall=땅굴떨어짐 · forest_night=숲속밤
+#   slide_ice=빙하슬라이딩 · slide_forest=숲 슬라이딩 · slide_sand=모래슬라이딩 · slide_sea=바다슬라이딩
 #   forest=숲속 · sea=파도1빙하 · dive=잠수 · waterfall=폭포 · cave=동굴 · coast=해안 · lake=호수
 import subprocess, io, base64, json, re, wave, os
 import numpy as np
@@ -41,6 +42,8 @@ put('splash', fade(lead(load('splash')), 0, 0.8), kbps=80)
 put('pit_fall', fade(lead(load('pit_fall')), 0.05, 0.8), kbps=80)
 for k in ['forest', 'forest_night', 'sea', 'dive', 'waterfall', 'cave', 'coast', 'lake']:   # 배경 소리 (반복): 앞 무음만 자르고, 이음매는 게임에서 끝·처음을 겹쳐 자연스럽게
     put(k, fade(lead(load(k)), 0.02, 0.0), mono=False, kbps=80)
+for k in ['ice', 'forest', 'sand', 'sea']:   # 슬라이딩 '쓱' (빙하슬라이딩·숲 슬라이딩·모래슬라이딩·바다슬라이딩): 앞 무음 자르고, 녹음이 작아서 크기를 맞춤(가장 큰 곳 0.8)
+    x = lead(load('slide_' + k), db=-50); x = x * (0.8 / max(1e-6, float(np.abs(x).max()))); put('slide_' + k, fade(x, 0.03, 0.25))
 parts = {}
 for k, b in out.items():
     cuts = [m.start() + 2 for m in re.finditer(OLD, b, re.I)]; ps = []; p0 = 0
