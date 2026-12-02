@@ -759,7 +759,7 @@
   }
   canvas.addEventListener('pointerdown', (e) => {
     { const T = S.story; if (T && T.scene === 'island' && T.peach && T.peach.st === 'wait') { const r = C.STORY.island.peach.tapR || 80, x = stX(T, T.peach.x), y = stY(T, T.peach.y); if (Math.hypot(e.clientX - x, e.clientY - y) < r) { T.peachTap = true; e.preventDefault(); return; } } }   // 복숭아 터치
-    e.preventDefault();
+    if (SND.state === 'running' || e.pointerType === 'mouse') e.preventDefault();   /* 소리가 켜지기 전엔 막지 않음: 아이패드는 막힌 터치를 '사용자 동작'으로 안 쳐서 소리가 안 열릴 수 있음 */
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     pointerDown(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch');
   });
@@ -816,7 +816,7 @@
     };
     const stopHold = () => { if (holdT) { clearTimeout(holdT); holdT = null; } cancelAnimationFrame(raf); if (ring) { ring.style.transition = 'stroke-dashoffset 0.2s'; ring.setAttribute('stroke-dashoffset', '100'); } btn.classList.remove('press'); };
     btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); e.stopPropagation(); btn.classList.add('press');
+      if (SND.state === 'running' || e.pointerType === 'mouse') e.preventDefault(); e.stopPropagation(); btn.classList.add('press');
       try { btn.setPointerCapture(e.pointerId); } catch (_) {}
       if (RB.holdToReset > 0) {
         holdStart = performance.now(); if (ring) ring.style.transition = 'none';
@@ -5852,20 +5852,34 @@
       let t = ''; for (let i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return 'data:audio/wav;base64,' + btoa(t); })();
     const session = () => { try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (_) {} };   /* 아이폰·아이패드: 무음 모드(벨 끔)여도 게임 소리가 나게 */
     session();
-    const kick = () => {   /* 아이패드: 손을 뗄 때(touchend·click)마다 소리 길을 다시 열어 봄 — 터치 시작만으로는 안 열림. 무음 <audio> 를 틀어 두면 무음 스위치여도 소리가 남 */
-      session(); if (!starting) start();
+    let rebuilds = 0, lastTry = 0, lastEv = '';
+    function rebuild() {   /* 소리 장치가 끝내 안 켜지면(아이패드 크롬: suspended 에서 안 풀림) 손을 떼는 바로 그 순간에 장치를 새로 만듦 — 풀어 둔 소리는 그대로 다시 씀 */
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const old = ac;
+      ac = new AC(); master = ac.createGain(); master.gain.value = SC.master; master.connect(ac.destination); if (ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
+      { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(master); o.start(0); }
+      for (const k of Object.keys(loops)) delete loops[k]; for (const k of Object.keys(ev)) delete ev[k]; sl = null; unlocked = false; rebuilds++;
+      for (const k of Object.keys(buf)) { try { startLoop(k); } catch (e) { errs.push(k + ':loop:' + (e && e.message || e)); } }
+      try { if (old && old.close) old.close(); } catch (_) {}
+    }
+    const kick = (e) => {   /* 아이패드: 손을 뗄 때(touchend·click)마다 소리 길을 다시 열어 봄 — 터치 시작만으로는 안 열림. 무음 <audio> 를 틀어 두면 무음 스위치여도 소리가 남 */
+      const type = e && e.type, real = type === 'touchend' || type === 'pointerup' || type === 'click' || type === 'keydown' || type === 'mousedown'; lastEv = type || '';
+      session(); if (!starting && real) start();   /* 소리 장치는 '손을 떼는' 순간에 만듦 (누르는 순간에 만든 장치는 아이패드에서 안 켜질 수 있음) */
       if (!tag) { try { tag = new Audio(SILENT); tag.loop = true; tag.preload = 'auto'; tag.setAttribute('playsinline', ''); tag.setAttribute('x-webkit-airplay', 'deny'); } catch (_) {} }
-      if (tag && tag.paused) { try { const pr = tag.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {} }
-      if (ac) { try { if (ac.state !== 'running' && ac.resume) ac.resume(); if (!unlocked || ac.state !== 'running') { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(ac.destination); o.start(0); } if (ac.state === 'running') unlocked = true; } catch (_) {} }
+      if (tag && tag.paused && real) { try { const pr = tag.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {} }
+      if (ac) { try {
+        const now = performance.now();
+        if (real && ac.state !== 'running' && lastTry && now - lastTry > 400 && rebuilds < 6) { lastTry = now; rebuild(); }   /* 앞선 시도 뒤에도 안 켜졌으면 새 장치로 */
+        else if (ac.state !== 'running') { if (ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); } if (real && !lastTry) lastTry = now; }
+        if (!unlocked || ac.state !== 'running') { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(ac.destination); o.start(0); } if (ac.state === 'running') unlocked = true; } catch (er) { errs.push('kick:' + (er && er.message || er)); } }
     };
-    for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown']) window.addEventListener(ev, kick, true);
+    for (const ev2 of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown']) { window.addEventListener(ev2, kick, true); document.addEventListener(ev2, kick, true); }
     let note = null, taps = 0; const report = () => {   /* 소리 상태를 왼쪽 아래 작은 글씨로 (SOUND.debug: 늘 표시 · 아니면 안 켜졌을 때만) */
       const n = Object.keys(buf).length, tot = Object.keys(A || {}).length, run = ac && ac.state === 'running', bad = !ac ? '소리 장치 없음' : !run ? '소리 대기 중 (' + ac.state + ')' : !n ? '소리 파일 못 읽음' : '';
-      const txt = SC && SC.debug ? '소리 ' + (ac ? ac.state : '없음') + ' · 파일 ' + n + '/' + tot + ' · 배경 ' + Object.keys(loops).length + ' · 바다 ' + (loops.sea ? loops.sea.v.toFixed(2) : '-') + ' · 재생 ' + plays + ' · 터치 ' + taps + ' · ' + (navigator.audioSession ? navigator.audioSession.type : 'ns') + (tag ? (tag.paused ? ' · 태그멈춤' : ' · 태그재생') : '') + (errs.length ? ' · 오류 ' + errs.slice(0, 3).join(' | ') : '') : bad;
+      const txt = SC && SC.debug ? '소리 ' + (ac ? ac.state : '없음') + ' · 파일 ' + n + '/' + tot + ' · 배경 ' + Object.keys(loops).length + ' · 바다 ' + (loops.sea ? loops.sea.v.toFixed(2) : '-') + ' · 재생 ' + plays + ' · 터치 ' + taps + ' · 새장치 ' + rebuilds + ' · ' + lastEv + ' · ' + (navigator.audioSession ? navigator.audioSession.type : 'ns') + (tag ? (tag.paused ? ' · 태그멈춤' : ' · 태그재생') : '') + (errs.length ? ' · 오류 ' + errs.slice(0, 3).join(' | ') : '') : bad;
       if (txt && !note) { note = document.createElement('div'); note.style.cssText = 'position:fixed;left:10px;bottom:8px;right:10px;font:11px sans-serif;color:rgba(255,255,255,0.75);text-shadow:0 0 3px #000;pointer-events:none;z-index:9'; document.body.appendChild(note); }
       if (note) { note.textContent = txt; if (!txt) { note.remove(); note = null; } } };
     setInterval(report, 700); for (const ev of ['pointerup', 'touchend']) window.addEventListener(ev, () => { taps++; }, true);
-    document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { if (ac.suspend) ac.suspend(); } else if (ac.resume) ac.resume(); });
+    document.addEventListener('visibilitychange', () => { if (!ac || document.hidden) return; try { if (ac.state !== 'running' && ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); } } catch (_) {} });   /* 가려질 때 직접 멈추지 않음 (다시 안 켜지는 기기가 있음) — 돌아오면 다시 켜 보기만 */
     function play(name, vol = 1, rate = 1) {
       if (!ready) return; const keys = Array.isArray(name) ? name : [name], k = keys[Math.floor(Math.random() * keys.length)], b = buf[k]; if (!b || vol <= 0.001) return;
       const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol; src.connect(g); g.connect(master); src.start();
@@ -5895,7 +5909,7 @@
     }
     let rustleAt = 0; function rustle(k = 1) { const now = performance.now(), R = SC.rustle || { vol: 0.2, every: 0.3 }; if (now - rustleAt < R.every * 1000) return; rustleAt = now; play('slide_forest', R.vol * k, lerp(1.05, 1.35, Math.random())); }   /* 굴에 끼어 움직일 때마다 작게 부시럭 (숲 슬라이딩) */
     let plays = 0; const play0 = play; play = (...a) => { plays++; S.sndLast = Array.isArray(a[0]) ? a[0][0] : a[0]; return play0(...a); };
-    return { play: (...a) => play(...a), step, splash, update, slide, rustle: (k) => rustle(k), flap: () => play('flap', SC.vol.flap ?? 0.4, lerp(0.96, 1.06, Math.random())), get sliding() { return sl ? sl.kind : null; }, get state() { return ac ? ac.state : 'none'; }, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : ev[k] ? +ev[k].v.toFixed(2) : null), get count() { return Object.keys(buf).length; } };
+    return { play: (...a) => play(...a), step, splash, update, slide, rustle: (k) => rustle(k), flap: () => play('flap', SC.vol.flap ?? 0.4, lerp(0.96, 1.06, Math.random())), get sliding() { return sl ? sl.kind : null; }, get state() { return ac ? ac.state : 'none'; }, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : ev[k] ? +ev[k].v.toFixed(2) : null), get count() { return Object.keys(buf).length; }, suspendForTest: () => ac && ac.suspend() };
   })();
   function soundMix() {   // 지금 장소에 맞는 배경 소리 크기 (멀어지면 줄고 가까워지면 커짐)
     const SC = C.SOUND, out = {}; if (!SC) return out; const T = S.story, p = S.p;
