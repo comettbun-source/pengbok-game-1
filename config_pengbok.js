@@ -823,9 +823,10 @@ const SOUND = {
   vol: {                       // 소리마다 크기 (녹음은 빌드에서 모두 같은 크기로 맞춰 둠 → 여기 숫자가 곧 서로의 크기 비율)
     sea: 0.42, coast: 0.38, forest: 0.5, forest_night: 0.34, cave: 0.75, dive: 0.5, lake: 0.42, waterfall: 0.45,   // 배경음
     ice: 0.42, sand: 0.44, forestStep: 0.38,                 // 발소리 (빙하 · 모래 · 숲)
-    splash: 0.34, splashSmall: 0.15, splashBig: 0.95, pitFall: 0.32, flap: 0.4,   // 풍덩 · 작은풍덩 · 동굴 첫 첨벙(가장 크게) · 굴 떨어짐 · 물에서 퍼덕
+    splash: 0.34, splashSmall: 0.15, splashBig: 0.85, pitFall: 0.32, flap: 0.4,   // 풍덩 · 작은풍덩 · 동굴 첫 첨벙(가장 크게) · 굴 떨어짐 · 물에서 퍼덕
   },
-  limiter: { threshold: -10, ratio: 8 },   // 여러 소리가 겹칠 때 전체가 찢어지지 않게 누르는 정도 (null = 끔)
+  limiter: null,   // { threshold: -10, ratio: 8 } 로 켜면 여러 소리가 겹칠 때 전체를 눌러 줌 (기기에서 소리가 안 나는 원인 후보라 꺼 둠)
+  //   // 여러 소리가 겹칠 때 전체가 찢어지지 않게 누르는 정도 (null = 끔)
   eventGap: [5, 11],           // 숲속밤 소리: 한 번 울리고 다음까지 쉬는 시간(초) 범위
   rustle: { vol: 0.2, every: 0.28 },   // 굴에 끼어 움직일 때 부시럭(숲 슬라이딩) 크기 · 최소 간격(초)
   coast: [2, 12],              // 해안: 해안선에서 이 거리(월드) 안에서 커짐 (바다·땅 양쪽)
