@@ -818,7 +818,7 @@ const STORY = {
 const SOUND = {
   enabled: true,
   debug: true,                 // 소리 상태를 화면 왼쪽 아래 작은 글씨로 보여 줌 (원인 찾는 동안만 — 끝나면 false)
-  master: 1.0,                 // 전체 크기
+  master: 0.9,                 // 전체 크기
   fade: 0.6,                   // 배경 소리 크기가 바뀌는 빠르기 (초, 클수록 천천히)
   loopXfade: 2.5,              // 반복 이음매를 겹치는 길이 (초)
   vol: {                       // 소리마다 크기 (녹음은 빌드에서 모두 같은 크기로 맞춰 둠 → 여기 숫자가 곧 서로의 크기 비율)
@@ -826,7 +826,6 @@ sea: 0.72, coast: 0.62, forest: 0.85, forest_night: 0.55, cave: 1.0, dive: 0.8, 
     ice: 0.62, sand: 0.66, forestStep: 0.56,                 // 발소리 (빙하 · 모래 · 숲)
     splash: 0.45, splashSmall: 0.2, splashBig: 0.95, pitFall: 0.45, flap: 0.55,   // 풍덩 · 작은풍덩 · 동굴 첫 첨벙(가장 크게) · 굴 떨어짐 · 물에서 퍼덕
   },
-  softClip: true,              // 여러 소리가 겹쳐 너무 커질 때 부드럽게 눌러 찢어지지 않게
   limiter: null,   // { threshold: -10, ratio: 8 } 로 켜면 여러 소리가 겹칠 때 전체를 눌러 줌 (기기에서 소리가 안 나는 원인 후보라 꺼 둠)
   //   // 여러 소리가 겹칠 때 전체가 찢어지지 않게 누르는 정도 (null = 끔)
   eventGap: [5, 11],           // 숲속밤 소리: 한 번 울리고 다음까지 쉬는 시간(초) 범위

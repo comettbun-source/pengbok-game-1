@@ -5836,40 +5836,16 @@
       return o;
     }
     const ORDER = ['sea', 'ice0', 'ice1', 'splash', 'slide_ice', 'slide_sea', 'flap', 'coast', 'sand0', 'sand1', 'slide_sand', 'forest', 'forest_night', 'forest0', 'slide_forest', 'pit_fall', 'cave', 'dive', 'lake', 'waterfall'];   /* 처음 장면에 필요한 소리부터 풂 */
-    function startLoop(k) { if (!ac || loops[k] || !buf[k] || !LOOPS.includes(k)) return; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = loopBuf(buf[k]); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(master); src.start(); loops[k] = { src, g, v: 0 }; }
-    let pre = null, retried = false, auto = false, sl = null; const errs = [];
-    function predecode() {   // 페이지가 열리면 소리 파일을 미리 풀어 둠 (소리 장치는 아직 만들지 않음 — 아이패드는 터치 전에 만든 장치가 안 켜질 수 있음)
-      if (pre || !SC || !SC.enabled || !A) return pre; const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; let oc = null; try { oc = OC ? new OC(2, 1, 44100) : null; } catch (_) {}
-      const dec = (ab) => new Promise((res, rej) => { const cx = oc || ac; if (!cx) { rej(new Error('no context')); return; } try { const pr = cx.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); } catch (e) { rej(e); } });
-      const keys = ORDER.filter((k) => A[k]).concat(Object.keys(A).filter((k) => !ORDER.includes(k)));
-      const decWith = (cx, ab) => new Promise((res, rej) => { try { const pr = cx.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); } catch (e) { rej(e); } });
-      pre = (async () => { for (const k of keys) { if (buf[k]) continue; let b = null;
-          if (oc) { try { b = await decWith(oc, b64buf(A[k])); } catch (e) { errs.push(k + ':o:' + (e && e.message || e)); } }
-          if (!b && ac) { try { b = await decWith(ac, b64buf(A[k])); } catch (e) { errs.push(k + ':a:' + (e && e.message || e)); } }   /* 미리 풀기가 안 되면 소리 장치로 다시 */
-          if (b) { buf[k] = b; try { startLoop(k); } catch (e) { errs.push(k + ':loop:' + (e && e.message || e)); } } }
-        pre = null; if (ac && keys.some((k) => !buf[k]) && !retried) { retried = true; predecode(); } })();
-      return pre;
-    }
-    function build() {   // 소리 장치 만들기
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; ac = new AC(); master = ac.createGain(); master.gain.value = SC.master; let out = ac.destination;
-      if (SC.softClip && ac.createWaveShaper) { try { const ws = ac.createWaveShaper(), n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.4 * Math.tanh((a - 0.6) / 0.4)); } ws.curve = cv; ws.connect(ac.destination); out = ws; } catch (_) { out = ac.destination; } }   /* 0.6 까지는 그대로, 그 위는 부드럽게 눌림 */
-      master.connect(out); ready = true; for (const k of Object.keys(buf)) { try { startLoop(k); } catch (e) { errs.push(k + ':loop:' + (e && e.message || e)); } } return true;
-    }
-    function drop() { try { if (ac && ac.close) ac.close(); } catch (_) {} ac = null; master = null; ready = false; for (const k of Object.keys(loops)) delete loops[k]; for (const k of Object.keys(ev)) delete ev[k]; sl = null; }
-    function tryAuto() {   // 터치 없이 바로 소리: 브라우저가 허락하면(자동 재생 허용) 시작부터 남. 막혀 있으면 이 장치는 버리고 첫 터치 때 새로 만듦
-      if (starting || ac || !SC || !SC.enabled || !A) return; try { if (!build()) return; if (ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) { errs.push('auto:' + (e && e.message || e)); drop(); return; }
-      auto = true; setTimeout(() => { if (auto && !starting && ac && ac.state !== 'running') { drop(); auto = false; } else if (auto && ac) starting = true; }, 900);
-    }
-    function start() {   // 첫 터치·키 입력 순간에 소리 장치를 만들고, 미리 풀어 둔 배경음을 바로 틂
-      if (starting || !SC || !SC.enabled || !A) return; if (auto && ac && ac.state !== 'running') drop(); auto = false; if (ac) { starting = true; return; } starting = true;
-      try { if (!build()) return;
-        if (ac.resume) ac.resume();
+    function startLoop(k) { if (!ac || loops[k] || !buf[k] || !LOOPS.includes(k)) return; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = loopBuf(buf[k]); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(master); src.start(ac.currentTime + Math.random() * 0.05); loops[k] = { src, g, v: 0 }; }
+    let sl = null; const errs = [];
+    async function start() {   // 소리가 잘 나던 방식 그대로: 첫 터치·키 입력 순간에 소리 장치를 만들고 그 장치로 파일을 풂. 달라진 점은 순서뿐 — 바다 소리부터 풀고, 풀리는 대로 바로 틂 (시작이 덜 늦음)
+      if (starting || !SC || !SC.enabled || !A) return; starting = true;
+      try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = new AC(); master = ac.createGain(); master.gain.value = SC.master; master.connect(ac.destination); if (ac.resume) ac.resume();
         { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(master); o.start(0); }   /* 아이패드: 터치 순간 소리 길을 열어 둠 */
-        if (!pre) predecode();   /* 아직 못 푼 소리는 지금 장치로 */
-      } catch (e) { console.warn('sound', e); errs.push('start:' + (e && e.message || e)); }
+        const keys = ORDER.filter((k) => A[k]).concat(Object.keys(A).filter((k) => !ORDER.includes(k)));
+        for (const k of keys) { try { buf[k] = await decode(b64buf(A[k])); ready = true; startLoop(k); } catch (e) { console.warn('sound', k, e); errs.push(k + ':' + (e && e.message || e)); } }
+        ready = true; } catch (e) { console.warn('sound', e); errs.push('start:' + (e && e.message || e)); }
     }
-    setTimeout(tryAuto, 200);
-    setTimeout(predecode, 300);
     let unlocked = false, tag = null;
     const SILENT = (() => { const n = 4000, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };   /* 0.5초 무음 wav (8kHz 8bit) */
       w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44);
