@@ -5839,14 +5839,23 @@
         ready = true; } catch (e) { console.warn('sound', e); }
     }
     let unlocked = false, tag = null;
-    const SILENT = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAAAA';
+    const SILENT = (() => { const n = 4000, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };   /* 0.5초 무음 wav (8kHz 8bit) */
+      w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44);
+      let t = ''; for (let i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return 'data:audio/wav;base64,' + btoa(t); })();
+    const session = () => { try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (_) {} };   /* 아이폰·아이패드: 무음 모드(벨 끔)여도 게임 소리가 나게 */
+    session();
     const kick = () => {   /* 아이패드: 손을 뗄 때(touchend·click)마다 소리 길을 다시 열어 봄 — 터치 시작만으로는 안 열림. 무음 <audio> 를 틀어 두면 무음 스위치여도 소리가 남 */
-      if (!starting) start();
-      if (!tag) { try { tag = new Audio(SILENT); tag.loop = true; tag.setAttribute('playsinline', ''); tag.volume = 0.01; } catch (_) {} }
+      session(); if (!starting) start();
+      if (!tag) { try { tag = new Audio(SILENT); tag.loop = true; tag.preload = 'auto'; tag.setAttribute('playsinline', ''); tag.setAttribute('x-webkit-airplay', 'deny'); } catch (_) {} }
       if (tag && tag.paused) { try { const pr = tag.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {} }
       if (ac) { try { if (ac.state !== 'running' && ac.resume) ac.resume(); if (!unlocked || ac.state !== 'running') { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(ac.destination); o.start(0); } if (ac.state === 'running') unlocked = true; } catch (_) {} }
     };
     for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown']) window.addEventListener(ev, kick, true);
+    let note = null, noteT = 0; const report = () => {   /* 소리가 안 켜졌으면 화면 왼쪽 아래에 작은 글씨로 이유를 알려 줌 (켜지면 사라짐) */
+      const n = Object.keys(buf).length, bad = !ac ? '소리 장치 없음' : ac.state !== 'running' ? '소리 대기 중 (' + ac.state + ') — 화면을 한 번 더 눌러 주세요' : ready && !n ? '소리 파일을 읽지 못함' : '';
+      if (bad && !note) { note = document.createElement('div'); note.style.cssText = 'position:fixed;left:10px;bottom:8px;font:11px sans-serif;color:rgba(255,255,255,0.55);pointer-events:none;z-index:9'; document.body.appendChild(note); }
+      if (note) { note.textContent = bad; if (!bad) { note.remove(); note = null; } } };
+    window.addEventListener('pointerup', () => { clearTimeout(noteT); noteT = setTimeout(report, 2500); }, true);
     document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { if (ac.suspend) ac.suspend(); } else if (ac.resume) ac.resume(); });
     function play(name, vol = 1, rate = 1) {
       if (!ready) return; const keys = Array.isArray(name) ? name : [name], k = keys[Math.floor(Math.random() * keys.length)], b = buf[k]; if (!b || vol <= 0.001) return;
