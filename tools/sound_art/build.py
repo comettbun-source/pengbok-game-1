@@ -1,6 +1,7 @@
 # 사운드 (assets/sound/src/*.mp3, 사용자 녹음) → 다듬기(앞 무음 자르기·발소리 한 걸음씩 나누기·끝 페이드) → sound_art.js
 # 원본 이름(압축 파일로 확인): ice_steps=빙하 발소리 · forest_steps=숲 발소리 · sand_steps=모래발소리 · splash=풍덩 (작은풍덩은 같은 소리를 작게) · pit_fall=땅굴떨어짐 · forest_night=숲속밤
 #   slide_ice=빙하슬라이딩 · slide_forest=숲 슬라이딩 · slide_sand=모래슬라이딩 · slide_sea=바다슬라이딩
+#   flap=퍼덕(A little penguin pad 3, 앞부분만)
 #   forest=숲속 · sea=파도1빙하 · dive=잠수 · waterfall=폭포 · cave=동굴 · coast=해안 · lake=호수
 import subprocess, io, base64, json, re, wave, os
 import numpy as np
@@ -35,15 +36,30 @@ def lead(x, db=-45):   # 앞쪽 무음 자르기
     e, hop = env(x); i = int(np.argmax(e > 10 ** (db / 20))); return x[max(0, int((i * hop - 0.05) * SR)):]
 out = {}
 def put(key, x, mono=True, kbps=64): b = base64.b64encode(enc(x, mono, kbps)).decode(); out[key] = b
-ice = steps(load('ice_steps')); [put(f'ice{i}', s) for i, s in enumerate(ice)]
-sand = steps(load('sand_steps')); [put(f'sand{i}', s) for i, s in enumerate(sand)]
-fst = steps(load('forest_steps'), maxLen=0.22); put('forest0', fst[0])   # 숲 발소리: 팟팟팟팟 중 한 걸음만
-put('splash', fade(lead(load('splash')), 0, 0.8), kbps=80)
-put('pit_fall', fade(lead(load('pit_fall')), 0.05, 0.8), kbps=80)
-for k in ['forest', 'forest_night', 'sea', 'dive', 'waterfall', 'cave', 'coast', 'lake']:   # 배경 소리 (반복): 앞 무음만 자르고, 이음매는 게임에서 끝·처음을 겹쳐 자연스럽게
-    put(k, fade(lead(load(k)), 0.02, 0.0), mono=False, kbps=80)
-for k in ['ice', 'forest', 'sand', 'sea']:   # 슬라이딩 '쓱' (빙하슬라이딩·숲 슬라이딩·모래슬라이딩·바다슬라이딩): 앞 무음 자르고, 녹음이 작아서 크기를 맞춤(가장 큰 곳 0.8)
-    x = lead(load('slide_' + k), db=-50); x = x * (0.8 / max(1e-6, float(np.abs(x).max()))); put('slide_' + k, fade(x, 0.03, 0.25))
+def peak(x, v): return x * (v / max(1e-6, float(np.abs(x).max())))   # 효과음: 가장 큰 곳을 v 로 (녹음마다 크기가 30dB 가까이 달라 같은 기준으로 맞춤)
+def renv(x, win=0.25):
+    m = x.mean(axis=1); h = int(win * SR); n = len(m) // h
+    return np.array([np.sqrt((m[i * h:(i + 1) * h] ** 2).mean()) for i in range(n)]), win
+def trim(x, thr=0.45):   # 배경음: 녹음 앞·뒤의 작아지는 부분(페이드)을 잘라 냄 → 반복 이음매에서 소리가 꺼졌다 켜지지 않게
+    e, w = renv(x); ok = np.nonzero(e >= np.median(e) * thr)[0]; return x[int(ok[0] * w * SR): int((ok[-1] + 1) * w * SR)]
+def level(x, win=1.0, lim=(0.6, 3.0)):   # 크기 흐름을 평평하게 (잠수: 처음 크고 길게 잦아드는 녹음 → 반복해도 크기가 출렁이지 않게)
+    e, w = renv(x, win); m = np.median(e); g = np.clip(m / np.maximum(e, 1e-6), lim[0], lim[1]); t = (np.arange(len(g)) + 0.5) * w * SR
+    return x * np.interp(np.arange(len(x)), t, g)[:, None]
+def loud(x, db=-26.0, cap=0.95):   # 배경음: 큰 쪽 절반의 평균 크기를 db 로, 최고는 cap 을 넘지 않게
+    e, _ = renv(x); n = len(e); r = float(np.sort(e)[n // 2:].mean()); x = x * (10 ** (db / 20) / max(1e-7, r)); pk = float(np.abs(x).max()); return x * min(1, cap / pk)
+STEP = 0.7
+ice = steps(load('ice_steps')); [put(f'ice{i}', peak(s, STEP)) for i, s in enumerate(ice)]
+sand = steps(load('sand_steps')); [put(f'sand{i}', peak(s, STEP)) for i, s in enumerate(sand)]
+fst = steps(load('forest_steps'), maxLen=0.22); put('forest0', peak(fst[0], STEP))   # 숲 발소리: 팟팟팟팟 중 한 걸음만
+put('splash', peak(fade(lead(load('splash')), 0, 0.8), 0.9), kbps=80)
+put('pit_fall', peak(fade(lead(load('pit_fall')), 0.05, 0.8), 0.8), kbps=80)
+put('flap', peak(fade(cut(load('flap'), 1.15, 2.8), 0.02, 0.35), 0.6))   # 퍼덕(물에서 점프가 안 될 때): 녹음 앞부분의 첫 퍼덕임만
+for k in ['forest', 'sea', 'waterfall', 'cave', 'coast', 'lake']:   # 배경 소리 (반복): 앞·뒤 페이드를 잘라 내고 같은 크기로. 이음매는 게임에서 끝·처음을 겹쳐 자연스럽게
+    put(k, loud(trim(load(k))), mono=False, kbps=80)
+put('dive', loud(level(trim(load('dive'), 0.3))), mono=False, kbps=80)
+put('forest_night', loud(fade(lead(load('forest_night')), 0.02, 0.3)), mono=False, kbps=80)   # 숲속밤: 한 번 부풀었다 사라지는 녹음 → 반복하지 않고 사이를 두고 한 번씩 (게임에서)
+for k in ['ice', 'forest', 'sand', 'sea']:   # 슬라이딩 '쓱' (빙하슬라이딩·숲 슬라이딩·모래슬라이딩·바다슬라이딩)
+    put('slide_' + k, peak(fade(lead(load('slide_' + k), db=-50), 0.03, 0.25), 0.5))
 parts = {}
 for k, b in out.items():
     cuts = [m.start() + 2 for m in re.finditer(OLD, b, re.I)]; ps = []; p0 = 0
