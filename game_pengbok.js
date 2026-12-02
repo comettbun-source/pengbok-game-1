@@ -5287,7 +5287,8 @@
   function stepStory(dt) {
     if (S.story && S.story.cfg) { stFireflies(S.story, dt); stDrips(S.story, dt); stFalls(S.story, dt);
       { const T1 = S.story, onFoot = (T1.phase === 'walk' && !T1.tob && T1.hopH == null) || T1.phase === 'ledge' || T1.phase === 'rock', v = T1.phase === 'walk' ? Math.abs(T1.v || 0) : Math.abs(T1.vx || 0);   /* 이야기 장면 발소리: 걸은 거리마다 한 걸음 (섬 = 숲 발소리, 동굴 눈 비탈·돌 = 빙하 발소리) */
-        if (onFoot && v > T1.cfg.penPx * 0.3) { T1.stepAcc = (T1.stepAcc || 0) + v * dt; if (T1.stepAcc > T1.cfg.penPx * (STY.stepEvery ?? 0.42)) { T1.stepAcc = 0; SND.step(T1.scene === 'cave' ? 'ice' : 'forest'); } } else T1.stepAcc = (T1.stepAcc || 0) * 0.5; } }
+        if (T1.scene === 'cave' && !T1.wetOnce) { if (T1.phase === 'swim' || T1.phase === 'under') T1.wetOnce = true; T1.stepAcc = 0; }   /* 땅굴에서 동굴로 떨어져 물에 빠지기 전까지는 발소리 없이 첨벙만 */
+        else if (onFoot && v > T1.cfg.penPx * 0.3) { T1.stepAcc = (T1.stepAcc || 0) + v * dt; if (T1.stepAcc > T1.cfg.penPx * (STY.stepEvery ?? 0.42)) { T1.stepAcc = 0; SND.step(T1.scene === 'cave' ? 'ice' : 'forest'); } } else T1.stepAcc = (T1.stepAcc || 0) * 0.5; } }
     { const T0 = S.story; stHint(!!(T0 && T0.scene === 'cave' && STY.cave.hint && T0.t > STY.cave.hint.after && !T0.dived && T0.phase !== 'hole')); }
     const T = S.story, B = S.bur, p = S.p; T.t += dt; B.t += dt;
     { const wet = T.cfg && (T.phase === 'swim' || T.phase === 'under' || T.phase === 'rise' || T.phase === 'hole'), spd = Math.hypot(T.vx || 0, T.vy || 0) / Math.max(1e-6, T.cfg ? stK(T) : 1); p.storySwim = wet && (spd > 0.25 || T.phase !== 'swim' || readMove2D().some((v) => Math.abs(v) > 0.1)) ? (T.dashOn ? 2 : 1) : 0; }   /* 물에서 발 파닥임 (물속은 늘, 수면은 움직일 때) */
@@ -5425,7 +5426,7 @@
       else if (T.vy > 0 && T.y >= wy + I.penPx * (STY.water.sink ?? 0.16)) { T.phase = 'swim'; T.rot = 0; S.p.air = false; T.belly = false; T.vx *= 0.5; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); }
       T.x = clamp(T.x, I.shore - I.penPx * 8, I.swimMax);
     } else if (T.phase === 'walk') {
-      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = stWalkInput(T, I, mx, my), F = pxw(T, P0.moveForce.shore) * (STY.walkMul ?? 1), MX = pxw(T, P0.maxSpeed.shore) * (STY.walkMul ?? 1), TB = P.toboggan, upHill = T.peachForm && (Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || -1)) * q.ty < -(STY.peachArt.noSlideUp ?? 0.18), held = slideHeld() && TB && !upHill;   /* 변신 뒤 오르막에선 슬라이딩 안 됨 */
+      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = stWalkInput(T, I, mx, my), F = pxw(T, P0.moveForce.shore) * (STY.walkMul ?? 1), MX = pxw(T, P0.maxSpeed.shore) * (STY.walkMul ?? 1), TB = P.toboggan, upOk = STY.peachArt.slideUpFrom && T.s > (STY.peachArt.slideUpS ?? (STY.peachArt.slideUpS = stPathSNear(I.path, STY.peachArt.slideUpFrom))), upHill = T.peachForm && !upOk && (Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || -1)) * q.ty < -(STY.peachArt.noSlideUp ?? 0.18),   /* slideUpFrom 뒤(오른쪽 위 동산)는 오르막에서도 슬라이딩 됨 */ held = slideHeld() && TB && !upHill;   /* 변신 뒤 오르막에선 슬라이딩 안 됨 */
       if (held) {   // 바다 땅과 같은 배 슬라이딩 (터보건): 시작 속도 → 발로 주기적으로 차며 미끄러짐 · 모래 감쇠 · 최고 속도
         const sg = Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || Math.sign(q.tx * T.dir) || 1);
         if (!T.tob) { T.tob = true; T.tobT = 0; T.v = sg * Math.max(Math.abs(T.v), pxw(T, P.slideInitialSpeed * P.shoreSlideMul)); log('islandSlide'); }
@@ -5437,7 +5438,7 @@
       else if (!T.peachForm && q.ty !== 0 && Math.abs(q.ty) > I.slide.minSin) {   /* (변신 뒤엔 비탈에 서 있어도 미끄러지지 않음) */ T.v += pxw(T, I.slide.accel) * q.ty * dt; T.v *= Math.exp(-I.slide.fric * dt); T.sliding = Math.abs(T.v) > MX * 0.25; }   // 입력이 없으면 비탈을 따라 미끄러져 내려감
       else { T.v *= Math.exp(-P.friction.shore * dt); T.sliding = false; }
       if (!T.tob) T.v = clamp(T.v, -MX * 1.6, MX); T.s = clamp(T.s + T.v * dt, 0, I.path.len); if (T.s === 0 && T.v < 0) T.v = 0;
-      const q2 = stPathAt(I.path, T.s); T.x = q2.x; T.y = q2.y; T.rot = T.sliding ? Math.atan2(q2.ty, q2.tx) * 0 : 0;
+      const q2 = stPathAt(I.path, T.s); T.x = q2.x; T.y = q2.y; { const tr = T.peachForm && T.tob && Math.abs(q2.tx) > 0.05 ? clamp(Math.atan(q2.ty / q2.tx), -0.9, 0.9) * (STY.peachArt.slideTilt ?? 1) : 0; T.rot = (T.rot || 0) + (tr - (T.rot || 0)) * ease(10, dt); if (Math.abs(T.rot) < 1e-3 && !tr) T.rot = 0; }   /* 변신 뒤 슬라이딩: 몸을 비탈 기울기에 맞춰 발·배가 땅에 닿게 */
       if (Math.abs(T.v) > 1) stFace(T, q2.tx * Math.sign(T.v)); else if (Math.abs(mx) > 0.1) stFace(T, mx);
       if (T.bellyT > 0) T.bellyT -= dt; S.bur.pose = T.sliding || T.bellyT > 0 ? 7 : null; p.vx = Math.abs(T.v) * penH() / I.penPx; p.vy = 0;
       if (jump && T.hopH == null && !T.tob) { T.hopH = 0; T.hopV = pxw(T, P.jumpVelocity); p.jumpV0 = 1; buzz(8); log('islandJump'); }   /* 땅에서 점프 (바다 땅과 같은 높이·중력): 길을 따라 걷는 채로 폴짝 */
@@ -5756,7 +5757,8 @@
     if (!peachArtImg) { peachArtImg = new Image(); peachArtImg.src = PA2.img; } if (!peachArtImg.complete || !peachArtImg.naturalWidth) return null;
     const F = (nm, fall) => { const f = PA2.frames[nm]; return { img: peachArtImg, r: f.r, w: f.w, h: f.h, ox: f.ox, oy: f.oy, fall: !!fall }; }, alt = (a, b, hz) => (Math.floor(S.time * hz) % 2 ? b : a);
     if (T.scene === 'fall') return PC.fall ? F('fall' + (Math.floor(T.t * PC.fallFps) % 3), true) : null;   /* 땅굴 떨어짐: 3컷을 돌려 가며 데굴데굴 */
-    if (!(T.peachForm || T.peachDone) || T.scene !== 'island') return null;
+    if (!(T.peachForm || T.peachDone) || T.scene !== 'island') return null; const I0 = T.cfg;
+    if (T.hopH != null && T.phase === 'walk' && (T.backUp || (PC.backS || []).some((sb) => Math.abs(T.s - sb) < I0.penPx * (PC.backR ?? 0.7)))) return F('back1');   /* 뒷모습일 때 점프: 뒷모습 그대로 폴짝 */
     if (T.phase === 'iair' || T.hopH != null) return F('jump');
     if (T.phase === 'swim' || T.phase === 'rise') return Object.assign(F(alt('slide1', 'slide4', PC.swimHz)), { swim: T.phase === 'swim' });
     const I = T.cfg, st = Math.floor((T.s || 0) / (I.penPx * PC.stride));

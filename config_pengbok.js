@@ -808,7 +808,7 @@ const STORY = {
   water: { sink: 0.3, /* sink: 수면 헤엄 때 잠기는 깊이 (펭귄 키 비율, 바다만큼) */ ripple: 0.25, spray: 0, shimmer: 0, ripAlpha: 0.3, reflect: 0.22, reflectBlur: 0.22, /* 비친 모습 흐림 (줄이는 배율, 작을수록 흐림, 0 = 끔) */ line: [210, 245, 255], drop: { color: [240, 250, 255], alpha: 0.8 } },   // spray 0: 바다처럼 헤엄칠 때 물방울 없음 · drop: 풍덩 물방울 색 (밝은 물에서 회색 점으로 보이지 않게 흰빛)   // 물 효과 (바다처럼 흰 선 없이): 파문 간격·진하기 · 헤엄 물방울(초당) · 비친 모습 진하기   // 물 효과: 파문 간격(초) · 헤엄 물방울(초당) · 수면 반짝 줄 수 · 색
   walkMul: 1.15,                                   // 섬 길 걷는 빠르기 배율 (살짝 더 빠르게)
   stepEvery: 0.42,                                 // 이야기 장면 발소리 한 걸음 거리 (펭귄 키 배)
-  peachArt: { scale: 0.9, foot: 0.03, noSlideUp: 0.18, swim: { force: 1.8, speed: 1.6, stop: 7 }, /* noSlideUp: 이 기울기보다 가파른 오르막에선 슬라이딩 안 됨 · swim: 변신 뒤 헤엄 미는 힘·최고 속도 배율 · 안 누를 때 멈추는 빠르기 */ swimSink: 0.13, swimRot: 0, waterline: { rw: 0.74, bl: 0.09 }, /* waterline: 변신 펭귄 물 위 수면선 (IMG_6633): 반폭·가운데 처짐 (펭귄 키 비율) */ /* swimSink: 변신 뒤 물에 잠기는 깊이(키 비율, 머리를 박지 않게) · swimRot: 헤엄 컷 머리를 살짝 드는 기울기 */ backAt: [[546, 2509]], backR: 0.7, backFrom: [1329, 3386],   /* backFrom: 여기서부터 뒤도는 곳까지의 오르막은 올라갈 때 뒷모습 */ finaleBack: 1.6, /* backAt: 뒤돌기 하는 곳(사용자 표시 점, 그림 px) · backR: 그 앞뒤 거리(펭귄 키 배) · finaleBack: 도착해서 뒤돌아 보는 시간(초) */ stride: 0.3, steep: 0.82, slideHz: 5, swimHz: 2.5, fall: true, fallFps: 12 },   /* foot: 발끝이 길(빨간 선)에 닿게 그림을 내리는 양(키 비율) */   // 새 그림 컷 (peach_art.js): 변신 뒤 크기 배율 · 걷기 한 컷 거리(펭귄 키 배) · 뒷모습/반측으로 바뀌는 비탈 기울기 · 슬라이딩·헤엄 컷 바뀌는 빠르기 · 굴에 떨어질 때 새 컷 사용·바뀌는 빠르기
+  peachArt: { scale: 0.9, foot: 0.03, noSlideUp: 0.18, swim: { force: 1.8, speed: 1.6, stop: 7 }, /* noSlideUp: 이 기울기보다 가파른 오르막에선 슬라이딩 안 됨 · swim: 변신 뒤 헤엄 미는 힘·최고 속도 배율 · 안 누를 때 멈추는 빠르기 */ swimSink: 0.13, swimRot: 0, waterline: { rw: 0.74, bl: 0.09 }, /* waterline: 변신 펭귄 물 위 수면선 (IMG_6633): 반폭·가운데 처짐 (펭귄 키 비율) */ /* swimSink: 변신 뒤 물에 잠기는 깊이(키 비율, 머리를 박지 않게) · swimRot: 헤엄 컷 머리를 살짝 드는 기울기 */ backAt: [[546, 2509]], backR: 0.7, backFrom: [1329, 3386], slideUpFrom: [546, 2509], slideTilt: 1, /* slideUpFrom: 이 지점 뒤(오른쪽 위 동산)는 오르막에서도 슬라이딩 됨 · slideTilt: 슬라이딩 때 몸을 비탈에 맞추는 정도 (1 = 기울기 그대로) */   /* backFrom: 여기서부터 뒤도는 곳까지의 오르막은 올라갈 때 뒷모습 */ finaleBack: 1.6, /* backAt: 뒤돌기 하는 곳(사용자 표시 점, 그림 px) · backR: 그 앞뒤 거리(펭귄 키 배) · finaleBack: 도착해서 뒤돌아 보는 시간(초) */ stride: 0.3, steep: 0.82, slideHz: 5, swimHz: 2.5, fall: true, fallFps: 12 },   /* foot: 발끝이 길(빨간 선)에 닿게 그림을 내리는 양(키 비율) */   // 새 그림 컷 (peach_art.js): 변신 뒤 크기 배율 · 걷기 한 컷 거리(펭귄 키 배) · 뒷모습/반측으로 바뀌는 비탈 기울기 · 슬라이딩·헤엄 컷 바뀌는 빠르기 · 굴에 떨어질 때 새 컷 사용·바뀌는 빠르기
   trail: { color: [255, 226, 130], start: 60, gap: [13, 31], cluster: 0, spread: 18, size: [0.07, 0.15], twinkle: [1.6, 4.6], sharp: 4, flash: 0.9, ray: { len: 0.62, thin: 320, k: 0.6 }, /* flash: 가끔 번쩍 · ray: 십자 빛 길이(0~1)·가늘기(클수록 가늚)·진하기 */ base: 0.22, alpha: 2.0, behind: 90, fadeIn: 1.5 },   // 복숭아 먹은 뒤 길 따라 별가루: 색 · 첫 자리 · 간격(그림 px) · 모여 뿌려질 확률 · 길 옆 흩어짐 · 십자 빛 크기(펭귄 키 비율, 가운데 점은 그 1/10) · 깜빡임 빠르기 · sharp 클수록 짧게 반짝 · 꺼졌을 때 밝기 · 진하기 · 지나온 뒤 사라지는 거리 · 나타나는 시간(초)
   credits: ['Dream Journey to the Peach Island'],   // 마지막 제목 (한 줄)
   creditStyle: { size: 44, y: 0.5, dim: 0.14, bold: 1.3 },   /* bold: 글자 두께 더하기(px, 0 = 원래 굵기) */   // 글자 크기(px, 화면 폭에 맞춰 줄어듦) · 세로 위치(화면 비율) · 배경 어둡게(0 = 없음)
@@ -822,9 +822,9 @@ const SOUND = {
   fade: 0.6,                   // 배경 소리 크기가 바뀌는 빠르기 (초, 클수록 천천히)
   loopXfade: 2.5,              // 반복 이음매를 겹치는 길이 (초)
   vol: {                       // 소리마다 크기 (녹음은 빌드에서 모두 같은 크기로 맞춰 둠 → 여기 숫자가 곧 서로의 크기 비율)
-sea: 0.72, coast: 0.62, forest: 0.85, forest_night: 0.55, cave: 1.0, dive: 0.8, lake: 0.7, waterfall: 0.72,   // 배경음
+sea: 0.72, coast: 0.62, forest: 0.85, forest_night: 0.55, cave: 0.95, dive: 0.8, lake: 0.7, waterfall: 0.72,   // 배경음
     ice: 0.62, sand: 0.66, forestStep: 0.56,                 // 발소리 (빙하 · 모래 · 숲)
-    splash: 0.45, splashSmall: 0.2, splashBig: 0.95, pitFall: 0.45, flap: 0.55,   // 풍덩 · 작은풍덩 · 동굴 첫 첨벙(가장 크게) · 굴 떨어짐 · 물에서 퍼덕
+    splash: 0.45, splashSmall: 0.2, splashBig: 0.95, pitFall: 0.58, flap: 0.55,   // 풍덩 · 작은풍덩 · 동굴 첫 첨벙(가장 크게) · 굴 떨어짐 · 물에서 퍼덕
   },
   limiter: null,   // { threshold: -10, ratio: 8 } 로 켜면 여러 소리가 겹칠 때 전체를 눌러 줌 (기기에서 소리가 안 나는 원인 후보라 꺼 둠)
   //   // 여러 소리가 겹칠 때 전체가 찢어지지 않게 누르는 정도 (null = 끔)
@@ -835,7 +835,7 @@ sea: 0.72, coast: 0.62, forest: 0.85, forest_night: 0.55, cave: 1.0, dive: 0.8, 
   forestIn: [4, 10],           // 숲속: 땅 안쪽으로 4 → 10 들어오며 커짐
   waterfall: [1.2, 5],         // 폭포: 펭귄 키 배 거리 안에서 커지고(1.2 안쪽은 가장 크게) 5 밖에선 들리지 않음
   stepRate: [0.85, 1.15],      // 발소리 빠르기(높낮이) 무작위 범위
-  slide: { ice: 0.58, forest: 0.55, sand: 0.55, sea: 0.68,   // 슬라이딩 소리 크기 (빙하 위 · 숲 · 해안 모래 · 물 가르기)
+  slide: { ice: 0.58, forest: 0.55, sand: 0.55, sea: 0.52,   // 슬라이딩 소리 크기 (빙하 위 · 숲 · 해안 모래 · 물 가르기)
     repeat: 0.72, speed: [0.25, 0.9], rate: [0.94, 1.08] },   // repeat: 계속 미끄러지면 소리 길이의 이 비율마다 다시 '쓱' · speed: 최고 속도 대비 이 구간에서 소리가 커짐 · rate: 높낮이 무작위
   lakeUnder: [0.05, 0.3, 0.85],   // 복숭아나무 물속 호수(새) 소리: 가장 깊은 곳 0(이 깊이 비율부터 안 들림 0.85) · 수면 바로 아래 크기 0.3 · 물 밖 1. 맨 앞 값은 수면에서 이만큼 내려가면 줄기 시작
 };

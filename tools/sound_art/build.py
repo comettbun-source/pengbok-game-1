@@ -54,8 +54,13 @@ fst = steps(load('forest_steps'), maxLen=0.22); put('forest0', peak(fst[0], STEP
 put('splash', peak(fade(lead(load('splash')), 0, 0.8), 0.9), kbps=80)
 put('pit_fall', peak(fade(lead(load('pit_fall')), 0.05, 0.8), 0.8), kbps=80)
 put('flap', peak(fade(cut(load('flap'), 1.15, 2.8), 0.02, 0.35), 0.6))   # 퍼덕(물에서 점프가 안 될 때): 녹음 앞부분의 첫 퍼덕임만
-for k in ['forest', 'sea', 'waterfall', 'cave', 'coast', 'lake']:   # 배경 소리 (반복): 앞·뒤 페이드를 잘라 내고 같은 크기로. 이음매는 게임에서 끝·처음을 겹쳐 자연스럽게
+for k in ['forest', 'sea', 'waterfall', 'coast', 'lake']:   # 배경 소리 (반복): 앞·뒤 페이드를 잘라 내고 같은 크기로. 이음매는 게임에서 끝·처음을 겹쳐 자연스럽게
     put(k, loud(trim(load(k))), mono=False, kbps=80)
+def soft(x, db=-26.0, knee=0.5):   # 동굴(물방울이 툭툭 튀는 녹음): 최고치에 막혀 평균이 작아지지 않게, 큰 물방울만 부드럽게 눌러 가며 평균 크기를 맞춤
+    for _ in range(6):
+        e, _w = renv(x); n = len(e); r = float(np.sort(e)[n // 2:].mean()); x = x * (10 ** (db / 20) / max(1e-7, r)); a = np.abs(x); x = np.sign(x) * np.where(a < knee, a, knee + (0.95 - knee) * np.tanh((a - knee) / (0.95 - knee)))
+    return x
+put('cave', soft(trim(load('cave'))), mono=False, kbps=80)
 put('dive', loud(level(trim(load('dive'), 0.3))), mono=False, kbps=80)
 put('forest_night', loud(fade(lead(load('forest_night')), 0.02, 0.3)), mono=False, kbps=80)   # 숲속밤: 한 번 부풀었다 사라지는 녹음 → 반복하지 않고 사이를 두고 한 번씩 (게임에서)
 for k in ['ice', 'forest', 'sand', 'sea']:   # 슬라이딩 '쓱' (빙하슬라이딩·숲 슬라이딩·모래슬라이딩·바다슬라이딩)
