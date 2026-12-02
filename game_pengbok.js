@@ -5837,12 +5837,17 @@
     }
     const ORDER = ['sea', 'ice0', 'ice1', 'splash', 'slide_ice', 'slide_sea', 'flap', 'coast', 'sand0', 'sand1', 'slide_sand', 'forest', 'forest_night', 'forest0', 'slide_forest', 'pit_fall', 'cave', 'dive', 'lake', 'waterfall'];   /* 처음 장면에 필요한 소리부터 풂 */
     function startLoop(k) { if (!ac || loops[k] || !buf[k] || !LOOPS.includes(k)) return; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = loopBuf(buf[k]); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(master); src.start(); loops[k] = { src, g, v: 0 }; }
-    let pre = null;
+    let pre = null, retried = false; const errs = [];
     function predecode() {   // 페이지가 열리면 소리 파일을 미리 풀어 둠 (소리 장치는 아직 만들지 않음 — 아이패드는 터치 전에 만든 장치가 안 켜질 수 있음)
       if (pre || !SC || !SC.enabled || !A) return pre; const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; let oc = null; try { oc = OC ? new OC(2, 1, 44100) : null; } catch (_) {}
       const dec = (ab) => new Promise((res, rej) => { const cx = oc || ac; if (!cx) { rej(new Error('no context')); return; } try { const pr = cx.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); } catch (e) { rej(e); } });
       const keys = ORDER.filter((k) => A[k]).concat(Object.keys(A).filter((k) => !ORDER.includes(k)));
-      pre = (async () => { for (const k of keys) { if (buf[k]) continue; try { buf[k] = await dec(b64buf(A[k])); try { startLoop(k); } catch (_) {} } catch (e) { console.warn('sound', k, e); if (!oc && !ac) break; } } })();
+      const decWith = (cx, ab) => new Promise((res, rej) => { try { const pr = cx.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); } catch (e) { rej(e); } });
+      pre = (async () => { for (const k of keys) { if (buf[k]) continue; let b = null;
+          if (oc) { try { b = await decWith(oc, b64buf(A[k])); } catch (e) { errs.push(k + ':o:' + (e && e.message || e)); } }
+          if (!b && ac) { try { b = await decWith(ac, b64buf(A[k])); } catch (e) { errs.push(k + ':a:' + (e && e.message || e)); } }   /* 미리 풀기가 안 되면 소리 장치로 다시 */
+          if (b) { buf[k] = b; try { startLoop(k); } catch (e) { errs.push(k + ':loop:' + (e && e.message || e)); } } }
+        pre = null; if (ac && keys.some((k) => !buf[k]) && !retried) { retried = true; predecode(); } })();
       return pre;
     }
     function start() {   // 첫 터치·키 입력 순간에 소리 장치를 만들고, 미리 풀어 둔 배경음을 바로 틂
@@ -5852,8 +5857,8 @@
         if (ac.resume) ac.resume();
         { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(master); o.start(0); }   /* 아이패드: 터치 순간 소리 길을 열어 둠 */
         ready = true; for (const k of Object.keys(buf)) { try { startLoop(k); } catch (e) { console.warn('sound', k, e); } }
-        if (!pre) predecode(); else if (!Object.keys(buf).length) { pre = null; predecode(); }   /* 미리 풀기가 안 됐으면 지금 장치로 */
-      } catch (e) { console.warn('sound', e); }
+        if (!pre) predecode();   /* 아직 못 푼 소리는 지금 장치로 */
+      } catch (e) { console.warn('sound', e); errs.push('start:' + (e && e.message || e)); }
     }
     setTimeout(predecode, 300);
     let unlocked = false, tag = null;
@@ -5869,11 +5874,12 @@
       if (ac) { try { if (ac.state !== 'running' && ac.resume) ac.resume(); if (!unlocked || ac.state !== 'running') { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(ac.destination); o.start(0); } if (ac.state === 'running') unlocked = true; } catch (_) {} }
     };
     for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown']) window.addEventListener(ev, kick, true);
-    let note = null, noteT = 0; const report = () => {   /* 소리가 안 켜졌으면 화면 왼쪽 아래에 작은 글씨로 이유를 알려 줌 (켜지면 사라짐) */
-      const n = Object.keys(buf).length, bad = !ac ? '소리 장치 없음' : ac.state !== 'running' ? '소리 대기 중 (' + ac.state + ') — 화면을 한 번 더 눌러 주세요' : ready && !n ? '소리 파일을 읽지 못함' : '';
-      if (bad && !note) { note = document.createElement('div'); note.style.cssText = 'position:fixed;left:10px;bottom:8px;font:11px sans-serif;color:rgba(255,255,255,0.55);pointer-events:none;z-index:9'; document.body.appendChild(note); }
-      if (note) { note.textContent = bad; if (!bad) { note.remove(); note = null; } } };
-    window.addEventListener('pointerup', () => { clearTimeout(noteT); noteT = setTimeout(report, 2500); }, true);
+    let note = null, taps = 0; const report = () => {   /* 소리 상태를 왼쪽 아래 작은 글씨로 (SOUND.debug: 늘 표시 · 아니면 안 켜졌을 때만) */
+      const n = Object.keys(buf).length, tot = Object.keys(A || {}).length, run = ac && ac.state === 'running', bad = !ac ? '소리 장치 없음' : !run ? '소리 대기 중 (' + ac.state + ')' : !n ? '소리 파일 못 읽음' : '';
+      const txt = SC && SC.debug ? '소리 ' + (ac ? ac.state : '없음') + ' · 파일 ' + n + '/' + tot + ' · 배경 ' + Object.keys(loops).length + ' · 바다 ' + (loops.sea ? loops.sea.v.toFixed(2) : '-') + ' · 재생 ' + plays + ' · 터치 ' + taps + ' · ' + (navigator.audioSession ? navigator.audioSession.type : 'ns') + (tag ? (tag.paused ? ' · 태그멈춤' : ' · 태그재생') : '') + (errs.length ? ' · 오류 ' + errs.slice(0, 3).join(' | ') : '') : bad;
+      if (txt && !note) { note = document.createElement('div'); note.style.cssText = 'position:fixed;left:10px;bottom:8px;right:10px;font:11px sans-serif;color:rgba(255,255,255,0.75);text-shadow:0 0 3px #000;pointer-events:none;z-index:9'; document.body.appendChild(note); }
+      if (note) { note.textContent = txt; if (!txt) { note.remove(); note = null; } } };
+    setInterval(report, 700); for (const ev of ['pointerup', 'touchend']) window.addEventListener(ev, () => { taps++; }, true);
     document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { if (ac.suspend) ac.suspend(); } else if (ac.resume) ac.resume(); });
     function play(name, vol = 1, rate = 1) {
       if (!ready) return; const keys = Array.isArray(name) ? name : [name], k = keys[Math.floor(Math.random() * keys.length)], b = buf[k]; if (!b || vol <= 0.001) return;
