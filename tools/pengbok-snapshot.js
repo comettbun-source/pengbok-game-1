@@ -10,6 +10,7 @@ const fs = require('fs');
   await page.goto('http://localhost:8123/index_pengbok.html');
   const rec = await page.evaluate(() => {
     const g = window.__game, S = g.S, r5 = (v) => +v.toFixed(5), out = [];
+    if (g.C.lane) g.C.lane.strict = 0;   // 기준 기록은 '좌우 전용'(lane.strict) 이전 물리 → 끄고 비교 (그 밖의 물리가 그대로인지 확인)
     g.reset(); S.p.driftAng = 1;
     let n = 0;
     const snap = (tag) => { const p = S.p; out.push({ n, tag, x: r5(p.x), y: r5(p.y), vx: r5(p.vx), vy: r5(p.vy), z: r5(p.z), mode: p.mode,

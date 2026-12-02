@@ -405,7 +405,7 @@
     cam.pitch = cam.pitchT = deg(C.camera.pitchDeg);
     S.lastCamTouch = -99;
     S.p = {
-      x: 0, y: 0, z: C.floe.topHeight, vx: 0, vy: 0, vz: 0, cvx: 0, cvy: 0,
+      x: 0, y: C.lane && C.lane.strict ? C.lane.y : 0, z: C.floe.topHeight, vx: 0, vy: 0, vz: 0, cvx: 0, cvy: 0,
       face: C.intro.startSide === 'left' ? Math.atan2(-sfx, sfy) : C.intro.startSide === 'right' ? Math.atan2(sfx, -sfy) : Math.atan2(sfy, sfx), mode: 'floe', floe: null, lx: 0, ly: 0, air: false,   // face: 시작 옆모습 (intro.startSide)
       sliding: false, sit: true, sink: 0, wobble: 0, phase: 0, idleRing: 0, ripple: 0,
       heave: { h: 0, v: 0 }, dive: { h: 0, v: 0 }, driftAng: Math.random() * 6.28, lean: { h: 0, v: 0 }, peakSpeed: 0, prevSpeed: 0, aLong: 0, lastEmit: null,
@@ -1046,8 +1046,8 @@
       let bellyT = null;
       if (bellyOn) {   // 배치기 상륙: 앞쪽에 올라설 곳이 있는지 (입력 방향, 없으면 바라보는 방향)
         // 링을 밀고 있으면 그 방향 ±BL.fanDeg 안에서, 아니면 사방에서 가장 가까운 가장자리를 찾음
-        const d0 = mag > 0.1 ? Math.atan2(wy, wx) : p.face, fan = mag > 0.1 ? deg(BL.fanDeg) : Math.PI;
-        for (let k = 0; k <= 24; k++) {
+        const strict = C.lane && C.lane.strict, d0 = strict ? ((mag > 0.1 ? wx : Math.cos(p.face)) < 0 ? Math.PI : 0) : mag > 0.1 ? Math.atan2(wy, wx) : p.face, fan = mag > 0.1 ? (strict ? 0 : deg(BL.fanDeg)) : Math.PI;   /* 좌우로만: 올라설 곳도 왼쪽·오른쪽에서만 찾음 */
+        for (let k = 0; k <= 24; k++) { if (strict && k !== 0 && !(k === 23 && mag <= 0.1)) continue;
           const dir = d0 + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) / 12 * fan : 0), dx = Math.cos(dir), dy = Math.sin(dir);
           for (let d = 0.2; d <= BL.reach; d += 0.1) { const su = surfaceAt(p.x + dx * d, p.y + dy * d);
             if (su.mode !== 'water') { if (!bellyT || d < bellyT.edge) { const td = d + BL.inward, s2 = surfaceAt(p.x + dx * td, p.y + dy * td); bellyT = { dir, edge: d, d: s2.mode !== 'water' ? td : d + 0.15, z: s2.mode !== 'water' ? s2.z : su.z }; } break; } }
@@ -1199,7 +1199,9 @@
     }
 
     // pengbok: 이동 선(lane) 근처로 부드럽게 되밀기 (공중 제외, 빙하 위에서도)
-    if (C.lane && !p.air) {
+    if (C.lane && C.lane.strict) {   /* 좌우로만: 앞뒤(화면 안쪽·바깥쪽) 속도를 없애고 이동 선으로 곧장 붙임 (공중·물·빙하·땅 모두) */
+      const LN = C.lane; p.vy = 0; p.cvy = 0; p.y += (LN.y - p.y) * ease(LN.strict, dt); if (Math.abs(p.y - LN.y) < 1e-4) p.y = LN.y; if (p.mode === 'floe' && p.floe && !p.air) p.ly = p.y - p.floe.y;   /* 빙하 위: 빙하 기준 자리도 함께 */
+    } else if (C.lane && !p.air) {
       const LN = C.lane, off = p.y - LN.y, ex = Math.abs(off) - LN.halfWidth;
       if (ex > 0) p.vy -= Math.sign(off) * ex * LN.push * dt;
     }
