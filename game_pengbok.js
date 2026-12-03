@@ -5852,32 +5852,37 @@
     const SILENT = (() => { const n = 4000, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };   /* 0.5초 무음 wav (8kHz 8bit) */
       w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44);
       let t = ''; for (let i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return 'data:audio/wav;base64,' + btoa(t); })();
-    const session = () => { try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (_) {} };   /* 아이폰·아이패드: 무음 모드(벨 끔)여도 게임 소리가 나게 */
+    let mode = 0; try { mode = +(localStorage.getItem('pb_snd_mode') || 0) || 0; } catch (_) {}   /* 소리 켜는 방식 (기기마다 되는 방식이 달라 안 켜지면 다음 방식으로 넘어가고, 켜진 방식을 기억해 둠): 0 기본 · 1 무음 태그 없이 · 2 태그 없이+주변음 모드 · 3 태그 없이+자동 모드 */
+    const sessType = () => (mode === 2 ? 'ambient' : mode === 3 ? 'auto' : 'playback'), tagOn = () => mode === 0;
+    const session = () => { try { const t = sessType(); if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch (_) {} };   /* 아이폰·아이패드: 무음 모드(벨 끔)여도 게임 소리가 나게 */
     session();
     let rebuilds = 0, lastTry = 0, lastEv = '';
+    let saved = false;
     function rebuild() {   /* 소리 장치가 끝내 안 켜지면(아이패드 크롬: suspended 에서 안 풀림) 손을 떼는 바로 그 순간에 장치를 새로 만듦 — 풀어 둔 소리는 그대로 다시 씀 */
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const old = ac;
+      if (rebuilds >= 1) { mode = (mode + 1) % 4; if (!tagOn() && tag) { try { tag.pause(); } catch (_) {} } session(); }   /* 새 장치로도 안 켜졌으면 방식을 바꿔 봄 */
       ac = new AC(); master = ac.createGain(); master.gain.value = SC.master; master.connect(ac.destination); if (ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); }
       { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(master); o.start(0); }
-      for (const k of Object.keys(loops)) delete loops[k]; for (const k of Object.keys(ev)) delete ev[k]; sl = null; unlocked = false; rebuilds++;
+      for (const k of Object.keys(loops)) delete loops[k]; for (const k of Object.keys(ev)) delete ev[k]; sl = null; unlocked = false; rebuilds++; saved = false;
       for (const k of Object.keys(buf)) { try { startLoop(k); } catch (e) { errs.push(k + ':loop:' + (e && e.message || e)); } }
       try { if (old && old.close) old.close(); } catch (_) {}
     }
     const kick = (e) => {   /* 아이패드: 손을 뗄 때(touchend·click)마다 소리 길을 다시 열어 봄 — 터치 시작만으로는 안 열림. 무음 <audio> 를 틀어 두면 무음 스위치여도 소리가 남 */
       const type = e && e.type, real = type === 'touchend' || type === 'pointerup' || type === 'click' || type === 'keydown' || type === 'mousedown'; lastEv = type || '';
       session(); if (!starting && real) start();   /* 소리 장치는 '손을 떼는' 순간에 만듦 (누르는 순간에 만든 장치는 아이패드에서 안 켜질 수 있음) */
-      if (!tag) { try { tag = new Audio(SILENT); tag.loop = true; tag.preload = 'auto'; tag.setAttribute('playsinline', ''); tag.setAttribute('x-webkit-airplay', 'deny'); } catch (_) {} }
-      if (tag && tag.paused && real) { try { const pr = tag.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {} }
+      if (!tag && tagOn()) { try { tag = new Audio(SILENT); tag.loop = true; tag.preload = 'auto'; tag.setAttribute('playsinline', ''); tag.setAttribute('x-webkit-airplay', 'deny'); } catch (_) {} }
       if (ac) { try {
         const now = performance.now();
-        if (real && ac.state !== 'running' && lastTry && now - lastTry > 400 && rebuilds < 6) { lastTry = now; rebuild(); }   /* 앞선 시도 뒤에도 안 켜졌으면 새 장치로 */
+        if (real && ac.state !== 'running' && lastTry && now - lastTry > 400 && rebuilds < 9) { lastTry = now; rebuild(); }   /* 앞선 시도 뒤에도 안 켜졌으면 새 장치로 */
         else if (ac.state !== 'running') { if (ac.resume) { const pr = ac.resume(); if (pr && pr.catch) pr.catch(() => {}); } if (real && !lastTry) lastTry = now; }
-        if (!unlocked || ac.state !== 'running') { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(ac.destination); o.start(0); } if (ac.state === 'running') unlocked = true; } catch (er) { errs.push('kick:' + (er && er.message || er)); } }
+        if (!unlocked || ac.state !== 'running') { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(ac.destination); o.start(0); } if (ac.state === 'running') { unlocked = true; if (!saved) { saved = true; try { localStorage.setItem('pb_snd_mode', String(mode)); } catch (_) {} } } } catch (er) { errs.push('kick:' + (er && er.message || er)); } }
+      if (tag && tagOn() && tag.paused && real) { try { const pr = tag.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (_) {} }   /* 무음 태그는 소리 장치를 켠 다음에 */
     };
     for (const ev2 of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown']) { window.addEventListener(ev2, kick, true); document.addEventListener(ev2, kick, true); }
     let note = null, taps = 0; const report = () => {   /* 소리 상태를 왼쪽 아래 작은 글씨로 (SOUND.debug: 늘 표시 · 아니면 안 켜졌을 때만) */
       const n = Object.keys(buf).length, tot = Object.keys(A || {}).length, run = ac && ac.state === 'running', bad = !ac ? '소리 장치 없음' : !run ? '소리 대기 중 (' + ac.state + ')' : !n ? '소리 파일 못 읽음' : '';
-      const txt = SC && SC.debug ? '소리 ' + (ac ? ac.state : '없음') + ' · 파일 ' + n + '/' + tot + ' · 배경 ' + Object.keys(loops).length + ' · 바다 ' + (loops.sea ? loops.sea.v.toFixed(2) : '-') + ' · 재생 ' + plays + ' · 터치 ' + taps + ' · 새장치 ' + rebuilds + ' · ' + lastEv + ' · ' + (navigator.audioSession ? navigator.audioSession.type : 'ns') + (tag ? (tag.paused ? ' · 태그멈춤' : ' · 태그재생') : '') + (errs.length ? ' · 오류 ' + errs.slice(0, 3).join(' | ') : '') : bad;
+      const full = '소리 ' + (ac ? ac.state : '없음') + ' · 파일 ' + n + '/' + tot + ' · 터치 ' + taps + ' · 새장치 ' + rebuilds + ' · 방식 ' + mode + ' · ' + lastEv + ' · ' + (navigator.audioSession ? navigator.audioSession.type : 'ns') + (tag ? (tag.paused ? ' · 태그멈춤' : ' · 태그재생') : '') + (errs.length ? ' · 오류 ' + errs.slice(0, 3).join(' | ') : '');
+      const txt = SC && SC.debug ? full : bad && taps >= 6 ? full : '';   /* 평소엔 안 보임. 여러 번 눌러도 소리가 안 켜질 때만 원인 확인용으로 표시 */
       if (txt && !note) { note = document.createElement('div'); note.style.cssText = 'position:fixed;left:10px;bottom:8px;right:10px;font:11px sans-serif;color:rgba(255,255,255,0.75);text-shadow:0 0 3px #000;pointer-events:none;z-index:9'; document.body.appendChild(note); }
       if (note) { note.textContent = txt; if (!txt) { note.remove(); note = null; } } };
     setInterval(report, 700); for (const ev of ['pointerup', 'touchend']) window.addEventListener(ev, () => { taps++; }, true);
@@ -5906,7 +5911,7 @@
       if (!ready) return; const t = ac.currentTime, Q = SC.slide; if (!Q) return;
       if (sl && sl.kind !== kind) { sl.g.gain.setTargetAtTime(0, t, 0.09); try { sl.src.stop(t + 0.6); } catch (_) {} sl = null; }
       if (!kind) return; const b = buf['slide_' + kind]; if (!b) return; const v = clamp(vol, 0, 1) * (Q[kind] ?? 1);
-      if (!sl || t >= sl.next) { const src = ac.createBufferSource(), g = ac.createGain(), r = lerp(Q.rate[0], Q.rate[1], Math.random()); src.buffer = b; src.playbackRate.value = r; g.gain.value = v; src.connect(g); g.connect(master); src.start(); sl = { kind, src, g, next: t + b.duration / r * Q.repeat }; plays++; S.sndLast = 'slide_' + kind; }
+      if (!sl || t >= sl.next) { const src = ac.createBufferSource(), g = ac.createGain(), r = lerp(Q.rate[0], Q.rate[1], Math.random()) * (kind === 'sea' ? (Q.seaRate ?? 1) : 1); src.buffer = b; src.playbackRate.value = r; g.gain.value = v; src.connect(g); g.connect(master); src.start(); sl = { kind, src, g, next: t + b.duration / r * Q.repeat }; plays++; S.sndLast = 'slide_' + kind; }
       else sl.g.gain.setTargetAtTime(v, t, 0.12);
     }
     let rustleAt = 0; function rustle(k = 1) { const now = performance.now(), R = SC.rustle || { vol: 0.2, every: 0.3 }; if (now - rustleAt < R.every * 1000) return; rustleAt = now; play('slide_forest', R.vol * k, lerp(1.05, 1.35, Math.random())); }   /* 굴에 끼어 움직일 때마다 작게 부시럭 (숲 슬라이딩) */

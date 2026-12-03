@@ -64,7 +64,9 @@ put('cave', soft(trim(load('cave'))), mono=False, kbps=80)
 put('dive', loud(level(trim(load('dive'), 0.3))), mono=False, kbps=80)
 put('forest_night', loud(fade(lead(load('forest_night')), 0.02, 0.3)), mono=False, kbps=80)   # 숲속밤: 한 번 부풀었다 사라지는 녹음 → 반복하지 않고 사이를 두고 한 번씩 (게임에서)
 for k in ['ice', 'forest', 'sand', 'sea']:   # 슬라이딩 '쓱' (빙하슬라이딩·숲 슬라이딩·모래슬라이딩·바다슬라이딩)
-    put('slide_' + k, peak(fade(lead(load('slide_' + k), db=-50), 0.03, 0.25), 0.5))
+    x = lead(load('slide_' + k), db=-50)
+    if k == 'sea': x = fade(cut(lead(x, db=-27), 0, 1.8), 0, 0.6)   # 바다슬라이딩: 녹음 앞의 긴 조용한 구간을 잘라 누르자마자 '촤' 가 나게
+    put('slide_' + k, peak(fade(x, 0.05 if k == 'sea' else 0.03, 0.25), 0.5))
 parts = {}
 for k, b in out.items():
     cuts = [m.start() + 2 for m in re.finditer(OLD, b, re.I)]; ps = []; p0 = 0
