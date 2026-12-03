@@ -5851,14 +5851,21 @@
     }
     const ORDER = ['sea', 'ice0', 'ice1', 'splash', 'slide_ice', 'slide_sea', 'flap', 'coast', 'sand0', 'sand1', 'slide_sand', 'forest', 'forest_night', 'forest0', 'slide_forest', 'pit_fall', 'cave', 'dive', 'lake', 'waterfall'];   /* 처음 장면에 필요한 소리부터 풂 */
     function startLoop(k) { if (!ac || loops[k] || !buf[k] || !LOOPS.includes(k)) return; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = loopBuf(buf[k]); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(master); src.start(ac.currentTime + Math.random() * 0.05); loops[k] = { src, g, v: 0 }; }
-    let sl = null; const errs = [];
+    let sl = null; const errs = []; const mbuf = {}; let mu = null;
+    function music(k, vol) {   // 배경음악: vol 이 0 보다 커지면 처음부터 한 번 틀고(반복 없음) 크기를 따라감, 0 이 되면 잦아들고 멈춤 → 다음에 다시 처음부터
+      if (!ready || !ac) return false; const t = ac.currentTime;
+      if (vol <= 0.004) { if (mu) { const m = mu; mu = null; if (!m.done) { m.g.gain.setTargetAtTime(0, t, 0.25); try { m.src.stop(t + 1.2); } catch (_) {} } } return false; }
+      if (!mu) { const b = mbuf[k]; if (!b) return false; const src = ac.createBufferSource(), g = ac.createGain(), m = { src, g, done: false }; src.buffer = b; g.gain.value = vol; src.connect(g); g.connect(master); src.onended = () => { m.done = true; }; src.start(); mu = m; }
+      else if (!mu.done) mu.g.gain.setTargetAtTime(vol, t, 0.08);
+      return !mu.done;
+    }
     async function start() {   // 소리가 잘 나던 방식 그대로: 첫 터치·키 입력 순간에 소리 장치를 만들고 그 장치로 파일을 풂. 달라진 점은 순서뿐 — 바다 소리부터 풀고, 풀리는 대로 바로 틂 (시작이 덜 늦음)
       if (starting || !SC || !SC.enabled || !A) return; starting = true;
       try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = new AC(); master = ac.createGain(); master.gain.value = SC.master; master.connect(ac.destination); if (ac.resume) ac.resume();
         { const o = ac.createBufferSource(); o.buffer = ac.createBuffer(1, 1, 22050); o.connect(master); o.start(0); }   /* 아이패드: 터치 순간 소리 길을 열어 둠 */
         const keys = ORDER.filter((k) => A[k]).concat(Object.keys(A).filter((k) => !ORDER.includes(k)));
         for (const k of keys) { try { buf[k] = await decode(b64buf(A[k])); ready = true; startLoop(k); } catch (e) { console.warn('sound', k, e); errs.push(k + ':' + (e && e.message || e)); } }
-        ready = true; } catch (e) { console.warn('sound', e); errs.push('start:' + (e && e.message || e)); }
+        ready = true; { const M = window.MUSIC_ART; if (M) for (const k of Object.keys(M)) { try { mbuf[k] = await decode(b64buf(M[k])); } catch (e) { console.warn('music', k, e); } } }   /* 배경음악 (music_art.js, 없으면 건너뜀): 게임 소리를 다 푼 뒤에 */ } catch (e) { console.warn('sound', e); errs.push('start:' + (e && e.message || e)); }
     }
     let unlocked = false, tag = null;
     const SILENT = (() => { const n = 4000, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };   /* 0.5초 무음 wav (8kHz 8bit) */
@@ -5928,7 +5935,7 @@
     }
     let rustleAt = 0; function rustle(k = 1) { const now = performance.now(), R = SC.rustle || { vol: 0.2, every: 0.3 }; if (now - rustleAt < R.every * 1000) return; rustleAt = now; play('slide_forest', R.vol * k, lerp(1.05, 1.35, Math.random())); }   /* 굴에 끼어 움직일 때마다 작게 부시럭 (숲 슬라이딩) */
     let plays = 0; const play0 = play; play = (...a) => { plays++; S.sndLast = Array.isArray(a[0]) ? a[0][0] : a[0]; return play0(...a); };
-    return { play: (...a) => play(...a), step, splash, update, slide, rustle: (k) => rustle(k), flap: () => play('flap', SC.vol.flap ?? 0.4, lerp(0.96, 1.06, Math.random())), get sliding() { return sl ? sl.kind : null; }, get state() { return ac ? ac.state : 'none'; }, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : ev[k] ? +ev[k].v.toFixed(2) : null), get count() { return Object.keys(buf).length; }, suspendForTest: () => ac && ac.suspend() };
+    return { music, get musicOn() { return !!(mu && !mu.done); }, play: (...a) => play(...a), step, splash, update, slide, rustle: (k) => rustle(k), flap: () => play('flap', SC.vol.flap ?? 0.4, lerp(0.96, 1.06, Math.random())), get sliding() { return sl ? sl.kind : null; }, get state() { return ac ? ac.state : 'none'; }, get ready() { return ready; }, get plays() { return plays; }, gain: (k) => (loops[k] ? +loops[k].v.toFixed(2) : ev[k] ? +ev[k].v.toFixed(2) : null), get count() { return Object.keys(buf).length; }, suspendForTest: () => ac && ac.suspend() };
   })();
   function soundMix() {   // 지금 장소에 맞는 배경 소리 크기 (멀어지면 줄고 가까워지면 커짐)
     const SC = C.SOUND, out = {}; if (!SC) return out; const T = S.story, p = S.p;
@@ -5979,7 +5986,7 @@
     catch (err) { acc = 0; if (!S.loopErr || S.loopErr !== String(err)) { S.loopErr = String(err); console.error('step', err); } }
     if (n === 6) acc = 0;
     const pf1 = PF ? performance.now() : 0;
-    try { const mx = soundMix(), sd = mx._slide; SND.update(mx); if (sd && sd[1] > 0.02) SND.slide(sd[0], sd[1]); else SND.slide(null); } catch (_) {}
+    try { const mx = soundMix(), sd = mx._slide; { const T9 = S.story, cr = T9 && T9.phase === 'finale' ? (T9.credit || 0) : 0, on = SND.music('ending', cr * (C.SOUND.vol.ending ?? 0.8));   /* 엔딩 음악: 제목 글씨와 같은 빠르기로 페이드인. 음악이 나는 동안 배경 소리는 줄임 */ S.sndDuck = (S.sndDuck || 0) + ((on ? cr : 0) - (S.sndDuck || 0)) * 0.02; const dk = 1 - (C.SOUND.endingDuck ?? 0.6) * S.sndDuck; if (dk < 0.999) for (const k in mx) if (k !== '_slide') mx[k] *= dk; } SND.update(mx); if (sd && sd[1] > 0.02) SND.slide(sd[0], sd[1]); else SND.slide(null); } catch (_) {}
     try { draw(real); }
     catch (err) { try { ctx.restore(); } catch (_) {} ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (!S.drawErr || S.drawErr !== String(err)) { S.drawErr = String(err); console.error('draw', err); } }
     if (PF) { PF.end(performance.now() - pf0, pf1 - pf0); S.qTier = 0; S.quality = 1; }   // 측정 중엔 자동 품질 조정 고정 (같은 조건 비교)
