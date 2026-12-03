@@ -5427,7 +5427,7 @@
       else if (T.vy > 0 && T.y >= wy + I.penPx * (STY.water.sink ?? 0.16)) { T.phase = 'swim'; T.rot = 0; S.p.air = false; T.belly = false; T.vx *= 0.5; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); }
       T.x = clamp(T.x, I.shore - I.penPx * 8, I.swimMax);
     } else if (T.phase === 'walk') {
-      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), m = stWalkInput(T, I, mx, my), F = pxw(T, P0.moveForce.shore) * (STY.walkMul ?? 1), MX = pxw(T, P0.maxSpeed.shore) * (STY.walkMul ?? 1), TB = P.toboggan, upOk = STY.peachArt.slideUpFrom && T.s > (STY.peachArt.slideUpS ?? (STY.peachArt.slideUpS = stPathSNear(I.path, STY.peachArt.slideUpFrom))), upHill = T.peachForm && !upOk && (Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || -1)) * q.ty < -(STY.peachArt.noSlideUp ?? 0.18),   /* slideUpFrom 뒤(오른쪽 위 동산)는 오르막에서도 슬라이딩 됨 */ held = slideHeld() && TB && !upHill;   /* 변신 뒤 오르막에선 슬라이딩 안 됨 */
+      const [mx, my] = readMove2D(), q = stPathAt(I.path, T.s), auto = !!I.auto && T.s >= (I.autoS ?? (I.autoS = stPathSNear(I.path, I.auto.from))),   /* 표시한 점(아치 앞)부터는 손을 떼도 도착 자리까지 저절로 걸어감 */ m = auto ? (I.auto.speed ?? 1) : stWalkInput(T, I, mx, my), F = pxw(T, P0.moveForce.shore) * (STY.walkMul ?? 1), MX = pxw(T, P0.maxSpeed.shore) * (STY.walkMul ?? 1), TB = P.toboggan, upOk = STY.peachArt.slideUpFrom && T.s > (STY.peachArt.slideUpS ?? (STY.peachArt.slideUpS = stPathSNear(I.path, STY.peachArt.slideUpFrom))), upHill = T.peachForm && !upOk && (Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || -1)) * q.ty < -(STY.peachArt.noSlideUp ?? 0.18),   /* slideUpFrom 뒤(오른쪽 위 동산)는 오르막에서도 슬라이딩 됨 */ held = !auto && slideHeld() && TB && !upHill;   /* 변신 뒤 오르막에선 슬라이딩 안 됨 */
       if (held) {   // 바다 땅과 같은 배 슬라이딩 (터보건): 시작 속도 → 발로 주기적으로 차며 미끄러짐 · 모래 감쇠 · 최고 속도
         const sg = Math.abs(m) > 0.1 ? Math.sign(m) : (Math.sign(T.v) || Math.sign(q.tx * T.dir) || 1);
         if (!T.tob) { T.tob = true; T.tobT = 0; T.v = sg * Math.max(Math.abs(T.v), pxw(T, P.slideInitialSpeed * P.shoreSlideMul)); log('islandSlide'); }
@@ -5435,14 +5435,14 @@
         T.v *= Math.exp(-TB.friction.sand * dt); T.v = clamp(T.v, -pxw(T, TB.maxSpeed), pxw(T, TB.maxSpeed)); T.sliding = true; p.inputAt = S.time;
       } else if (T.tob) { T.tob = false; T.sliding = false; }
       if (held) {}
-      else if (Math.abs(m) > 0.1 || Math.abs(mx) > 0.1 || Math.abs(my) > 0.1) { T.v += m * F * dt; T.v *= Math.exp(-P.friction.shore * dt); p.inputAt = S.time; T.sliding = false; }
+      else if (auto || Math.abs(m) > 0.1 || Math.abs(mx) > 0.1 || Math.abs(my) > 0.1) { T.v += m * F * dt; T.v *= Math.exp(-P.friction.shore * dt); p.inputAt = S.time; T.sliding = false; }
       else if (!T.peachForm && q.ty !== 0 && Math.abs(q.ty) > I.slide.minSin) {   /* (변신 뒤엔 비탈에 서 있어도 미끄러지지 않음) */ T.v += pxw(T, I.slide.accel) * q.ty * dt; T.v *= Math.exp(-I.slide.fric * dt); T.sliding = Math.abs(T.v) > MX * 0.25; }   // 입력이 없으면 비탈을 따라 미끄러져 내려감
       else { T.v *= Math.exp(-P.friction.shore * dt); T.sliding = false; }
       if (!T.tob) T.v = clamp(T.v, -MX * 1.6, MX); T.s = clamp(T.s + T.v * dt, 0, I.path.len); if (T.s === 0 && T.v < 0) T.v = 0;
       const q2 = stPathAt(I.path, T.s); T.x = q2.x; T.y = q2.y; { const tr = T.peachForm && T.tob && Math.abs(q2.tx) > 0.05 ? clamp(Math.atan(q2.ty / q2.tx), -0.9, 0.9) * (STY.peachArt.slideTilt ?? 1) : 0; T.rot = (T.rot || 0) + (tr - (T.rot || 0)) * ease(10, dt); if (Math.abs(T.rot) < 1e-3 && !tr) T.rot = 0; }   /* 변신 뒤 슬라이딩: 몸을 비탈 기울기에 맞춰 발·배가 땅에 닿게 */
-      if (Math.abs(T.v) > 1) stFace(T, q2.tx * Math.sign(T.v)); else if (Math.abs(mx) > 0.1) stFace(T, mx);
+      if (Math.abs(T.v) > 1) stFace(T, q2.tx * Math.sign(T.v)); else if (Math.abs(mx) > 0.1 && !auto) stFace(T, mx);
       if (T.bellyT > 0) T.bellyT -= dt; S.bur.pose = T.sliding || T.bellyT > 0 ? 7 : null; p.vx = Math.abs(T.v) * penH() / I.penPx; p.vy = 0;
-      if (jump && T.hopH == null && !T.tob) { T.hopH = 0; T.hopV = pxw(T, P.jumpVelocity); p.jumpV0 = 1; buzz(8); log('islandJump'); }   /* 땅에서 점프 (바다 땅과 같은 높이·중력): 길을 따라 걷는 채로 폴짝 */
+      if (jump && !auto && T.hopH == null && !T.tob) { T.hopH = 0; T.hopV = pxw(T, P.jumpVelocity); p.jumpV0 = 1; buzz(8); log('islandJump'); }   /* 땅에서 점프 (바다 땅과 같은 높이·중력): 길을 따라 걷는 채로 폴짝 */
       if (T.hopH != null) { T.hopV -= pxw(T, P.gravity) * dt; T.hopH += T.hopV * dt; p.air = true; p.vz = T.hopV / stK(T); S.bur.pose = null; T.sliding = false;
         if (T.hopH <= 0 && T.hopV < 0) { T.hopH = null; p.air = false; p.vz = 0; p.landAt = S.time; buzz(6); SND.step('forest', 1.15); }   /* 점프 착지 발소리 */ else T.lift = (T.lift || 0) + T.hopH; }
       if (T.s === 0 && mx > 0.3) { T.phase = 'swim'; T.x = I.shore + 2; T.vx = pxw(T, 0.5); stWade(T, T.x); }   // 물가에서 바다 쪽으로 가면 다시 헤엄
@@ -5660,6 +5660,7 @@
     stDrawTrail(T); stDrawDrips(T); stDrawFireflies(T);   // 종유석 물방울 · 반딧불이: 물속 층 (펭귄 아래)
     const inWater = (T.scene === 'cave' || T.scene === 'island') && (T.phase === 'swim' || T.phase === 'drop');
     stDrawPen(T, inWater ? wy : null, (T.phase === 'under' || T.phase === 'dive' || T.phase === 'hole' || T.phase === 'rise' ? 0.8 : 1) * (T.penA ?? 1));   // 동굴 물속은 살짝 옅게
+    stDrawFront(T);
     stDrawFx(T);
     if (T.burst) { const BU = T.cfg.peach.burst || { life: 1.4, rays: 14, len: 3.2, alpha: 0.9 }, u = T.burst.t / BU.life, u0 = Math.min(1, T.burst.t / 0.12), px = stX(T, T.x), py = stY(T, T.y - T.cfg.penPx * 0.5), P0 = T.cfg.penPx * T.sc, fade = 1 - smooth(0.15, 1, u);   /* 변신 빛 '팟': 섬광 → 빛살이 뻗어 나가며 사라짐 */
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -5719,6 +5720,12 @@
     g.putImageData(id, 0, 0); fallTile = c; return c;
   }
   function stFalls(T, dt) {}
+  let islFrontImg = null;
+  function stDrawFront(T) {   /* 벚꽃 섬 다리 구간 앞 그림 (island_front.js: 노란 꽃 · 다리 난간 · 잎): 펭귄 위에 다시 그려 그 뒤로 지나가게 */
+    const FR = window.ISLAND_FRONT; if (!FR || T.scene !== 'island' || T.x < FR.x - 200 || T.x > FR.x + FR.w + 200 || T.y < FR.y - 200 || T.y > FR.y + FR.h + 200) return;
+    if (!islFrontImg) { islFrontImg = new Image(); islFrontImg.src = FR.imgParts.join(''); } if (!islFrontImg.complete || !islFrontImg.naturalWidth) return;
+    ctx.globalAlpha = 1; ctx.drawImage(islFrontImg, stX(T, FR.x), stY(T, FR.y), FR.w * T.sc, FR.h * T.sc);
+  }
   function stDrawFalls(T) {
     const FC = T.cfg.falls; if (!FC) return; const sc = T.sc, tt = S.time, tex = fallTex(), spr = puffSpr();
     for (const F of FC.list) { const x0 = stX(T, F.top[0]), y0 = stY(T, F.top[1]), x1 = stX(T, F.bot[0]), y1 = stY(T, F.bot[1]), wMax = Math.max(F.w[0], F.w[1]) * sc, hh = y1 - y0;
@@ -5771,7 +5778,7 @@
     if (T.phase === 'walk') {
       if (T.tob) return F(Math.abs(T.v || 0) > I.penPx * 0.12 ? alt('slide1', 'slide4', PC.slideHz) : 'slide1');   /* 엎드림은 슬라이딩 버튼(발바닥 꾹)일 때만 */
       const nb = (PC.backS || (PC.backS = (PC.backAt || []).map((pt) => stPathSNear(I.path, pt)))).some((sb) => Math.abs(T.s - sb) < I.penPx * (PC.backR ?? 0.7));
-      { const s0 = PC.backFrom && (PC.backFromS ?? (PC.backFromS = stPathSNear(I.path, PC.backFrom))), s1 = PC.backS[0];   /* 뒤도는 곳 전까지의 오르막: 올라갈 땐 뒷모습, 내려올 땐 옆모습 (멈추면 마지막 모습 그대로) */
+      { const s0 = PC.backFrom && (PC.backFromS ?? (PC.backFromS = stPathSNear(I.path, PC.backFrom))), s1 = PC.backTo ? (PC.backToS ?? (PC.backToS = stPathSNear(I.path, PC.backTo))) : PC.backS[0];   /* 뒤도는 곳 전까지의 오르막: 올라갈 땐 뒷모습, 내려올 땐 옆모습 (멈추면 마지막 모습 그대로) */
         if (s0 != null && s1 != null && T.s > s0 && T.s < s1) { if (Math.abs(T.v || 0) > I.penPx * 0.12) T.backUp = T.v > 0; if (T.backUp) return F(Math.abs(T.v || 0) > I.penPx * 0.12 ? (st % 2 ? 'back2' : 'back1') : 'back1'); } else if (!nb) T.backUp = false; }
       if (nb) return F(st % 2 ? 'back2' : 'back1');   /* 표시한 점 근처에서만 잠깐 뒤돌기 */
       if (Math.abs(T.v || 0) > I.penPx * 0.12) return F(['walkA', 'walkB', 'walkC', 'walkB'][((st % 4) + 4) % 4]);   /* 걸을 때: 1-2-3-2-1… 순서로 발 움직임 */
