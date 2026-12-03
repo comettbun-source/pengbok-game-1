@@ -3856,7 +3856,8 @@
       const e = groundEllipse(p.x, p.y, penH() * 0.32, p.air ? surfaceAt(p.x, p.y).z : p.z);
       if (e) {
         const oy = p.floe && !p.air ? floeOffset(p.floe) : 0, k = 1 + C.SHADOW_BLUR.ratio / 2;   // 번지는 그림자
-        ctx.globalAlpha = 0.16; ctx.drawImage(getSoftDisc(), e.x - e.rx * k, e.y + oy - e.ry * k, e.rx * 2 * k, e.ry * 2 * k); ctx.globalAlpha = 1;
+        const SA = C.SHADOW_BLUR.penAlpha || [0.16, 0.16], inl = p.mode === 'island' && IT && S.islands && S.islands[0] ? inlandDist(p.x, p.y) : 0;   /* 어두운 숲 바닥에서도 보이게 안쪽으로 갈수록 진하게 */
+        ctx.globalAlpha = lerp(SA[0], SA[1], smooth(IT ? IT.zones[0].to * 0.6 : 3, IT ? IT.zones[0].to * 1.6 : 8, inl)); ctx.drawImage(getSoftDisc(), e.x - e.rx * k, e.y + oy - e.ry * k, e.rx * 2 * k, e.ry * 2 * k); ctx.globalAlpha = 1;
       }
     }
     const cut = waterCut(sx, sy);
@@ -5324,8 +5325,8 @@
         const [mx] = readMove2D(); T.vx += mx * pxw(T, P0.airForce) * dt; if (Math.abs(mx) > 0.05) stFace(T, mx);
         const rk = Cv.rocks.find((r) => T.x > r[0] && T.x < r[1] && y0 <= r[2] + 1 && T.y >= r[2] && T.vy > 0);
         const lg = !rk && T.vy > 0 && Object.values(Cv.ledges).find((L) => !L.noLand && T.x >= L.pts[0][0] && T.x <= L.pts[L.pts.length - 1][0] && T.y >= ledgeY(L, T.x));
-        if (rk) { T.y = rk[2]; T.phase = 'rock'; T.rock = rk; p.air = false; p.landAt = S.time; T.vy = 0; buzz(6); }
-        else if (lg) { stOnLedge(T, lg, T.x, T.vx * 0.5); p.landAt = S.time; buzz(6); }
+        if (rk) { T.y = rk[2]; T.phase = 'rock'; T.rock = rk; p.air = false; p.landAt = S.time; T.vy = 0; buzz(6); if (T.wetOnce) SND.step('ice', 1.15); }
+        else if (lg) { stOnLedge(T, lg, T.x, T.vx * 0.5); p.landAt = S.time; buzz(6); if (T.wetOnce) SND.step('ice', 1.15); }
         else if (T.y >= wy + Cv.penPx * 0.16 && T.vy > 0) { T.phase = 'swim'; p.air = false; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); }
       } else {   // 돌 위: 해안과 같은 걷기
         const [mx] = readMove2D(), F = pxw(T, P0.moveForce.shore), MX = pxw(T, P0.maxSpeed.shore);
@@ -5422,7 +5423,7 @@
     } else if (T.phase === 'iair') {   // 물에서 뛰어오름 (푸슝·배치기): 포물선 → 물이면 바다처럼 입수, 물가 안쪽이면 땅에 착지
       const y0 = T.y; T.vy += T.g * dt; T.x += T.vx * dt; T.y += T.vy * dt; S.p.air = true; S.p.vz = -T.vy / stK(T);
       if (S.bur.pose === 6) T.rot = clamp(Math.atan2(T.vy, Math.abs(T.vx) + 1e-3), -1.2, 1.2) * (T.dir < 0 ? 1 : -1);   // 푸슝: 날아가는 방향으로 기울임
-      if (T.vy > 0 && T.x <= I.shore) { const sL = stPathSAtX(I.path, T.x), q0 = stPathAt(I.path, sL); if (T.y >= q0.y) { T.phase = 'walk'; T.s = sL; T.v = -T.vx * 0.3; T.y = q0.y; T.x = q0.x; T.rot = 0;   /* 떨어진 자리의 땅에 착지 (길 시작점으로 순간이동하지 않게) */ S.p.air = false; S.bur.pose = T.belly ? 7 : null; T.bellyT = T.belly ? P.water.bellyLaunch.landSlide : 0; T.belly = false; p.landAt = S.time; buzz(6); log('islandLand'); stPeachDrop(T); } }
+      if (T.vy > 0 && T.x <= I.shore) { const sL = stPathSAtX(I.path, T.x), q0 = stPathAt(I.path, sL); if (T.y >= q0.y) { SND.step('forest', 1.15); T.phase = 'walk'; T.s = sL; T.v = -T.vx * 0.3; T.y = q0.y; T.x = q0.x; T.rot = 0;   /* 떨어진 자리의 땅에 착지 (길 시작점으로 순간이동하지 않게) */ S.p.air = false; S.bur.pose = T.belly ? 7 : null; T.bellyT = T.belly ? P.water.bellyLaunch.landSlide : 0; T.belly = false; p.landAt = S.time; buzz(6); log('islandLand'); stPeachDrop(T); } }
       else if (T.vy > 0 && T.y >= wy + I.penPx * (STY.water.sink ?? 0.16)) { T.phase = 'swim'; T.rot = 0; S.p.air = false; T.belly = false; T.vx *= 0.5; stSeaEntry(T, T.x, Math.abs(T.vy) / stK(T), true); }
       T.x = clamp(T.x, I.shore - I.penPx * 8, I.swimMax);
     } else if (T.phase === 'walk') {
@@ -5443,7 +5444,7 @@
       if (T.bellyT > 0) T.bellyT -= dt; S.bur.pose = T.sliding || T.bellyT > 0 ? 7 : null; p.vx = Math.abs(T.v) * penH() / I.penPx; p.vy = 0;
       if (jump && T.hopH == null && !T.tob) { T.hopH = 0; T.hopV = pxw(T, P.jumpVelocity); p.jumpV0 = 1; buzz(8); log('islandJump'); }   /* 땅에서 점프 (바다 땅과 같은 높이·중력): 길을 따라 걷는 채로 폴짝 */
       if (T.hopH != null) { T.hopV -= pxw(T, P.gravity) * dt; T.hopH += T.hopV * dt; p.air = true; p.vz = T.hopV / stK(T); S.bur.pose = null; T.sliding = false;
-        if (T.hopH <= 0 && T.hopV < 0) { T.hopH = null; p.air = false; p.vz = 0; p.landAt = S.time; buzz(6); } else T.lift = (T.lift || 0) + T.hopH; }
+        if (T.hopH <= 0 && T.hopV < 0) { T.hopH = null; p.air = false; p.vz = 0; p.landAt = S.time; buzz(6); SND.step('forest', 1.15); }   /* 점프 착지 발소리 */ else T.lift = (T.lift || 0) + T.hopH; }
       if (T.s === 0 && mx > 0.3) { T.phase = 'swim'; T.x = I.shore + 2; T.vx = pxw(T, 0.5); stWade(T, T.x); }   // 물가에서 바다 쪽으로 가면 다시 헤엄
       if (T.s >= (I.arrive ? (I.arriveS ?? (I.arriveS = stPathSNear(I.path, I.arrive))) : I.path.len - 2)) { T.phase = 'finale';   /* 마지막 도착: 표시한 분홍 점 */ T.t = 0; T.finSc = null; T.cam0 = [T.cx, T.cy]; p.vx = 0; S.bur.pose = null; log('storyArrive'); }
     } else if (T.phase === 'peach') {   // (터치한 뒤) 먹음 → 변신(임시: 빛나며 살짝 커짐)
@@ -5556,6 +5557,10 @@
   const penBlurS = document.createElement('canvas'), penBlurB = document.createElement('canvas');
   function stDrawPen(T, waterY, alpha) {   // 펭귄: 한 번 그려 두고 (회전) → 물 위는 그대로, 물속은 옅고 푸르게
     const u = (T.cfg ? T.cfg.penPx * T.sc : T.u) * (T.grow || 1), v = penguinView(), px = stX(T, T.x), py = stY(T, T.y - (waterY == null ? T.lift || 0 : 0) + (T.phase === 'rise' ? T.bobY || 0 : 0)), cw = Math.ceil(u * 3.2), pw = Math.ceil(cw * DPR);
+    { const SHc = STY.shadow; if (SHc && waterY == null && T.cfg && (T.phase === 'walk' || T.phase === 'ledge' || T.phase === 'rock' || T.phase === 'finale' || T.phase === 'peach') && (alpha == null || alpha > 0.5)) {   /* 바닥 그림자: 빙하·모래 위와 같은 번지는 원판 (뛰면 작고 옅게) */
+        const lift = (T.lift || 0) / T.cfg.penPx, kk = 1 + C.SHADOW_BLUR.ratio / 2, f = clamp(1 - lift * 0.35, 0.55, 1), rx = u * SHc.r * kk * f, ry = rx * SHc.flat, gx = px, gy = stY(T, T.y) + u * (SHc.dy || 0);
+        ctx.save(); ctx.translate(gx, gy); if (T.phase === 'walk' && T.scene === 'island' && T.cfg.path) { const q = stPathAt(T.cfg.path, T.s || 0); if (Math.abs(q.tx) > 0.05) ctx.rotate(clamp(Math.atan(q.ty / q.tx), -0.7, 0.7)); }
+        ctx.globalAlpha = (T.scene === 'cave' ? SHc.caveAlpha : SHc.alpha) * f; ctx.drawImage(getSoftDisc(), -rx, -ry, rx * 2, ry * 2); ctx.restore(); ctx.globalAlpha = 1; } }
     fitCv(cavePenCv, pw, pw); const G = cavePenG; G.setTransform(1, 0, 0, 1, 0, 0); G.globalCompositeOperation = 'source-over'; G.globalAlpha = 1; G.clearRect(0, 0, pw, pw);
     G.setTransform(DPR, 0, 0, DPR, cw / 2 * DPR, cw / 2 * DPR); G.rotate(T.rot || 0); G.translate(0, u * 0.45); { const PF = stPeachFrame(T); if (PF) { const U = u * C.PENGUIN_ART.scale * (STY.peachArt.scale || 1); if (!PF.fall && T.dir > 0) G.scale(-1, 1); if (PF.swim) G.rotate(STY.peachArt.swimRot || 0); if (PF.fall) G.translate(0, -u * 0.45); G.imageSmoothingEnabled = true; G.drawImage(PF.img, PF.r[0], PF.r[1], PF.r[2], PF.r[3], -PF.ox * U, -PF.oy * U + (PF.fall ? 0 : (STY.peachArt.foot || 0) * U), PF.w * U, PF.h * U); } else drawPenguinFigure(G, u, v, 'above', null); }   /* 변신 뒤·굴에 떨어질 때는 새 그림 컷 (왼쪽을 보는 그림 → 오른쪽으로 갈 땐 뒤집음) */ G.setTransform(1, 0, 0, 1, 0, 0);
     if (T.glow > 0.01) { G.globalCompositeOperation = 'source-atop'; G.fillStyle = `rgba(${STY.island.peach.glow.join(',')},${0.55 * T.glow})`; G.fillRect(0, 0, pw, pw); G.globalCompositeOperation = 'source-over'; }
@@ -5933,6 +5938,7 @@
         if (T.credit > 0) for (const k in out) out[k] *= 1 - 0.5 * T.credit; }
       return out;
     }
+    { const air = !!p.air; if (S.sndAir && !air && (p.mode === 'floe' || p.mode === 'island') && !(S.bur && (S.bur.phase === 'trip' || S.bur.phase === 'enter' || S.bur.phase === 'stuck' || S.bur.phase === 'pop'))) SND.step(p.mode === 'floe' ? 'ice' : (IT && inlandDist(p.x, p.y) < IT.zones[0].to ? 'sand' : 'forest'), 1.15); S.sndAir = air; }   /* 점프 착지 발소리 (빙하 · 모래 · 숲) */
     { const Q = SC.slide; if (Q && p.sliding && !p.air) { const sp = Math.hypot(p.vx, p.vy), k = p.mode === 'floe' ? 'ice' : p.mode === 'water' ? 'sea' : (IT && inlandDist(p.x, p.y) < IT.zones[0].to ? 'sand' : 'forest');
         out._slide = [k, smooth(Q.speed[0], Q.speed[1], sp / (p.mode === 'island' ? 2.6 : 3.2))]; } }   /* 슬라이딩: 빙하 위 · 해안 모래 · 숲 · 물 가르기 */
     if (!IT || !S.islands || !S.islands[0]) { out.sea = 1; return out; }

@@ -61,7 +61,7 @@ def soft(x, db=-26.0, knee=0.5):   # 동굴(물방울이 툭툭 튀는 녹음): 
         e, _w = renv(x); n = len(e); r = float(np.sort(e)[n // 2:].mean()); x = x * (10 ** (db / 20) / max(1e-7, r)); a = np.abs(x); x = np.sign(x) * np.where(a < knee, a, knee + (0.95 - knee) * np.tanh((a - knee) / (0.95 - knee)))
     return x
 put('cave', soft(trim(load('cave'))), mono=False, kbps=80)
-put('dive', loud(level(trim(load('dive'), 0.3))), mono=False, kbps=80)
+put('dive', loud(level(trim(load('dive'), 0.3)), db=-22.0), mono=False, kbps=80)   # 심해·동굴 물속: 다른 배경음보다 4dB 크게
 put('forest_night', loud(fade(lead(load('forest_night')), 0.02, 0.3)), mono=False, kbps=80)   # 숲속밤: 한 번 부풀었다 사라지는 녹음 → 반복하지 않고 사이를 두고 한 번씩 (게임에서)
 for k in ['ice', 'forest', 'sand', 'sea']:   # 슬라이딩 '쓱' (빙하슬라이딩·숲 슬라이딩·모래슬라이딩·바다슬라이딩)
     x = lead(load('slide_' + k), db=-50)
