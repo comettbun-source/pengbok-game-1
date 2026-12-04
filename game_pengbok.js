@@ -5986,7 +5986,7 @@
     catch (err) { acc = 0; if (!S.loopErr || S.loopErr !== String(err)) { S.loopErr = String(err); console.error('step', err); } }
     if (n === 6) acc = 0;
     const pf1 = PF ? performance.now() : 0;
-    try { const mx = soundMix(), sd = mx._slide; { const T9 = S.story, cr = T9 && T9.phase === 'finale' ? (T9.credit || 0) : 0, on = SND.music('ending', cr * (C.SOUND.vol.ending ?? 0.8));   /* 엔딩 음악: 제목 글씨와 같은 빠르기로 페이드인. 음악이 나는 동안 배경 소리는 줄임 */ S.sndDuck = (S.sndDuck || 0) + ((on ? cr : 0) - (S.sndDuck || 0)) * 0.02; const dk = 1 - (C.SOUND.endingDuck ?? 0.6) * S.sndDuck; if (dk < 0.999) for (const k in mx) if (k !== '_slide') mx[k] *= dk; } SND.update(mx); if (sd && sd[1] > 0.02) SND.slide(sd[0], sd[1]); else SND.slide(null); } catch (_) {}
+    try { const mx = soundMix(), sd = mx._slide; { const T9 = S.story, cr = T9 && T9.phase === 'finale' ? clamp((T9.t || 0) / (C.SOUND.endingIn ?? 1.2), 0, 1) : 0, on = SND.music('ending', cr * (C.SOUND.vol.ending ?? 0.8));   /* 엔딩 음악: 도착해 카메라가 올라가기 시작하면 바로. 음악이 나는 동안 배경 소리는 줄임 */ S.sndDuck = (S.sndDuck || 0) + ((on ? cr : 0) - (S.sndDuck || 0)) * 0.02; const dk = 1 - (C.SOUND.endingDuck ?? 0.6) * S.sndDuck; if (dk < 0.999) for (const k in mx) if (k !== '_slide') mx[k] *= dk; } SND.update(mx); if (sd && sd[1] > 0.02) SND.slide(sd[0], sd[1]); else SND.slide(null); } catch (_) {}
     try { draw(real); }
     catch (err) { try { ctx.restore(); } catch (_) {} ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; if (!S.drawErr || S.drawErr !== String(err)) { S.drawErr = String(err); console.error('draw', err); } }
     if (PF) { PF.end(performance.now() - pf0, pf1 - pf0); S.qTier = 0; S.quality = 1; }   // 측정 중엔 자동 품질 조정 고정 (같은 조건 비교)

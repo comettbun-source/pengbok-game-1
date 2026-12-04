@@ -51,7 +51,9 @@ STEP = 0.7
 ice = steps(load('ice_steps')); [put(f'ice{i}', peak(s, STEP)) for i, s in enumerate(ice)]
 sand = steps(load('sand_steps')); [put(f'sand{i}', peak(s, STEP)) for i, s in enumerate(sand)]
 fst = steps(load('forest_steps'), maxLen=0.22); put('forest0', peak(fst[0], STEP))   # 숲 발소리: 팟팟팟팟 중 한 걸음만
-put('splash', peak(fade(lead(load('splash')), 0, 0.8), 0.9), kbps=80)
+def onset(x, frac=0.2, pre=0.03):   # 가장 큰 소리의 frac 배를 처음 넘는 곳 바로 앞에서 시작 (앞의 조용한 구간 때문에 한 박자 늦게 들리지 않게)
+    e, hop = env(x); i = int(np.argmax(e >= e.max() * frac)); return x[max(0, int((i * hop - pre) * SR)):]
+put('splash', peak(fade(onset(load('splash')), 0.008, 0.8), 0.9), kbps=80)   # 풍덩: 물에 닿는 순간 바로 '풍'
 put('pit_fall', peak(fade(lead(load('pit_fall')), 0.05, 0.8), 0.8), kbps=80)
 put('flap', peak(fade(cut(load('flap'), 1.15, 2.8), 0.02, 0.35), 0.6))   # 퍼덕(물에서 점프가 안 될 때): 녹음 앞부분의 첫 퍼덕임만
 for k in ['forest', 'sea', 'waterfall', 'coast', 'lake']:   # 배경 소리 (반복): 앞·뒤 페이드를 잘라 내고 같은 크기로. 이음매는 게임에서 끝·처음을 겹쳐 자연스럽게
