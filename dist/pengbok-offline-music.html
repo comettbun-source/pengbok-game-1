@@ -1707,6 +1707,8 @@ window.MUSIC_ART = {"ending": ["SUQzBAAAAAAAdVRYWFgAAAAYAAADY29tLmFuZHJvaWQudmVy
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth; H = window.innerHeight;
+    { let st = false; try { st = !!navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch (_) {}   /* 홈 화면 앱(아이패드·아이폰): 창 높이가 실제 화면보다 조금 짧게 잡혀 아래에 검은 띠가 남는 일이 있어, 화면 전체 높이로 채움 (차이가 작을 때만 — 분할 화면은 그대로) */
+      if (st && window.screen) { const sw = Math.max(screen.width, screen.height), sh = Math.min(screen.width, screen.height), land = W >= H, fw = land ? sw : sh, fh = land ? sh : sw; if (Math.abs(fw - W) < 2 && fh > H && fh - H <= 64) H = fh; } }
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
     const cs = getComputedStyle(safeProbe);
@@ -1716,6 +1718,7 @@ window.MUSIC_ART = {"ending": ["SUQzBAAAAAAAdVRYWFgAAAAYAAADY29tLmFuZHJvaWQudmVy
     layout.action.x = W - sr - a.insetX - a.radius; layout.action.y = H - sb - a.insetY - a.radius;
   }
   window.addEventListener('resize', resize);
+  for (const ev of ['orientationchange', 'pageshow']) window.addEventListener(ev, () => { setTimeout(resize, 300); setTimeout(resize, 1200); });   /* 화면을 돌리거나 앱으로 돌아온 직후엔 크기가 늦게 잡힘 */
 
   // ── 유틸 ────────────────────────────────────────────────
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
