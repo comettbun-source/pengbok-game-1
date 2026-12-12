@@ -1,3 +1,6 @@
 tools/penguin_art/work/
 artbook/raw/
 dist/pengbok-artbook.zip
+artbook/raw4/
+artbook_print/
+dist/pengbok-artbook-print*.zip
